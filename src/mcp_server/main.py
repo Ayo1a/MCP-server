@@ -4,6 +4,7 @@ from pathlib import Path
 
 import httpx  # library for building http requests in py
 from mcp.server.fastmcp import FastMCP  # framework for MCP servers
+from mcp.server.transport_security import TransportSecuritySettings
 
 # Path to the config file that defines the server name and every tool it exposes.
 # __file__ is src/mcp_server/main.py, so we go up 2 levels to reach the project root, then into config/.
@@ -58,10 +59,20 @@ config = load_config()
 # host/port only matter when running over HTTP (see MCP_TRANSPORT below) — they're
 # ignored for stdio. Default port is 9000, not 8000, since core_api_mock already
 # owns 8000.
+_host = os.getenv("MCP_HOST", "127.0.0.1")
+_port = int(os.getenv("MCP_PORT", "9000"))
+
+# The MCP SDK auto-enables DNS-rebinding protection for loopback hosts, which
+# by default only allows a Host header of exactly "127.0.0.1"/"localhost".
+# Dockerized clients (e.g. LibreChat) reach us via host.docker.internal
+# instead, which gets rejected with 421 unless explicitly allowed here.
 mcp = FastMCP(
     config["server_name"],
-    host=os.getenv("MCP_HOST", "127.0.0.1"),
-    port=int(os.getenv("MCP_PORT", "9000")),
+    host=_host,
+    port=_port,
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=[f"127.0.0.1:{_port}", f"localhost:{_port}", f"host.docker.internal:{_port}"],
+    ),
 )
 
 # Register one MCP tool per entry in settings.json — no hardcoded functions needed.
