@@ -34,7 +34,7 @@ venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 This pulls in `langchain-mcp-adapters`, `langgraph`, and `langchain-google-genai`.
 
-## 3. Run it
+## 3. Run it 
 
 ```
 venv\Scripts\python.exe scripts\setup_langchain.py
