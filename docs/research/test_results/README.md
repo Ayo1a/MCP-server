@@ -4,9 +4,11 @@ Saved evidence from real `pytest` runs. Each run produces two files, named `<dat
 
 **No API keys or secrets are ever saved here.** Every run's output is scanned for key-shaped strings before being kept.
 
-| Date | Commit | Passed | Failed | Command |
-|---|---|---|---|---|
-| 2026-12-29 | 05c29fe | 71 | 0 | `pytest tests/ -v --junitxml=docs/research/test_results/2026-12-29_05c29fe_junit.xml` (baseline, before the gated-access design's implementation) |
-| 2026-12-29 | beca12a | 79 | 0 | same command (step: core_api_mock gated article endpoints + demo keys) |
-| 2026-12-29 | 3b0937f | 101 | 0 | same command (step: mcp_server parameterized tools, key forwarding, safe URL building) |
-| 2026-12-29 | 414a5e8 | 110 | 0 | same command (step: McpClient key support + real end-to-end gating tests, incl. concurrent different-key connections) |
+A run counts as **complete** only when Skipped is 0. The end-to-end tests in `tests/test_mcp_client_gating_e2e.py` skip (rather than fail) if ports 8000/9000 are already in use by something else - a skip there means the run did not actually exercise those tests, not that they passed.
+
+| Date | Commit | Passed | Failed | Skipped | Complete? | Command |
+|---|---|---|---|---|---|---|
+| 2026-12-29 | 05c29fe | 71 | 0 | 0 | yes | `pytest tests/ -v --junitxml=docs/research/test_results/2026-12-29_05c29fe_junit.xml` (baseline, before the gated-access design's implementation) |
+| 2026-12-29 | beca12a | 79 | 0 | 0 | yes | same command (step: core_api_mock gated article endpoints + demo keys) |
+| 2026-12-29 | 3b0937f | 101 | 0 | 0 | yes | same command (step: mcp_server parameterized tools, key forwarding, safe URL building) |
+| 2026-12-29 | 414a5e8 | 110 | 0 | 0 | yes | same command (step: McpClient key support + real end-to-end gating tests, incl. concurrent different-key connections) |
