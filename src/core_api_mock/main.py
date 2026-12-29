@@ -1,4 +1,7 @@
-from fastapi import FastAPI, HTTPException
+import json
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 app = FastAPI(
@@ -6,6 +9,25 @@ app = FastAPI(
     description="Simulates internal company backend systems for MCP infrastructure development",
     version="1.0.0"
 )
+
+# Gated-access demo data. __file__ is src/core_api_mock/main.py, so these are
+# siblings/project-root-relative paths, not dependent on the process cwd.
+_ARTICLES_PATH = Path(__file__).resolve().parent / "articles.json"
+_DEMO_KEYS_PATH = Path(__file__).resolve().parents[2] / "config" / "demo_keys.json"
+
+ARTICLES = json.loads(_ARTICLES_PATH.read_text(encoding="utf-8"))
+ARTICLES_BY_ID = {a["id"]: a for a in ARTICLES}
+_DEMO_KEYS = json.loads(_DEMO_KEYS_PATH.read_text(encoding="utf-8"))
+SUBSCRIBER_KEY = _DEMO_KEYS["subscriber"]
+
+
+def _resolve_tier(api_key: str | None) -> str:
+    """Missing or unknown key -> "free". Only an exact match on the demo
+    subscriber key resolves to "subscriber" - this is the one and only
+    gating check in the whole demo, deliberately kept in one place."""
+    if api_key == SUBSCRIBER_KEY:
+        return "subscriber"
+    return "free"
 
 # דאטה מדומה עבור כלי הטקסט
 MOCK_TEXT_DATA = {
@@ -37,3 +59,63 @@ def get_mock_text():
 def get_mock_image():
     """Returns simulated image metadata mimicking media generation pipelines."""
     return JSONResponse(content=MOCK_IMAGE_DATA)
+
+
+@app.get("/api/v1/articles/search")
+def search_articles(q: str = ""):
+    """Returns teaser info for every matching article, regardless of the
+    caller's key - access gating only applies to fetching one article's
+    full body (see get_article below). Matches title, summary, and section
+    only; body is never searched or returned here, so a search can't be
+    used to see the content of a closed (subscriber) article."""
+    needle = q.strip().lower()
+
+    def matches(article: dict) -> bool:
+        if not needle:
+            return True
+        haystack = f"{article['title']} {article['summary']} {article['section']}".lower()
+        return needle in haystack
+
+    return JSONResponse(
+        content=[
+            {
+                "id": a["id"],
+                "title": a["title"],
+                "section": a["section"],
+                "date": a["date"],
+                "summary": a["summary"],
+                "access": a["access"],
+            }
+            for a in ARTICLES
+            if matches(a)
+        ]
+    )
+
+
+@app.get("/api/v1/articles/{article_id}")
+def get_article(article_id: str, request: Request):
+    """Free article -> full record to anyone. Subscriber article -> full
+    record only with the demo subscriber key; everyone else gets title,
+    summary, and a "subscription required" message - body is never read
+    into the response at all in that case, so there's nothing to leak.
+    `caller_tier` is always included so a caller can see which tier their
+    key (or lack of one) was resolved to."""
+    article = ARTICLES_BY_ID.get(article_id)
+    if article is None:
+        raise HTTPException(status_code=404, detail=f"No article with id {article_id!r}")
+
+    tier = _resolve_tier(request.headers.get("x-api-key"))
+
+    if article["access"] == "free" or tier == "subscriber":
+        return JSONResponse(content={**article, "caller_tier": tier})
+
+    return JSONResponse(
+        content={
+            "id": article["id"],
+            "title": article["title"],
+            "summary": article["summary"],
+            "access": article["access"],
+            "message": "subscription required",
+            "caller_tier": tier,
+        }
+    )

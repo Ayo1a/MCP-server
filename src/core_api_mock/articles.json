@@ -1,0 +1,272 @@
+[
+  {
+    "id": "art-001",
+    "title": "Northbridge Transit Adds Overnight Bus Route",
+    "section": "Local",
+    "date": "2026-12-01",
+    "summary": "A new overnight route will connect the harbor district to the university campus starting next month.",
+    "body": "The transit authority confirmed the overnight route will run every forty minutes between the harbor district and the university campus, filling a gap left when the last late-night line was cut five years ago. Officials said ridership studies showed steady demand from shift workers and students. A trial period of ninety days will determine whether the route becomes permanent.",
+    "access": "free"
+  },
+  {
+    "id": "art-002",
+    "title": "Riverside Park Reopens After Flood Repairs",
+    "section": "Local",
+    "date": "2026-12-02",
+    "summary": "The park's main trail and picnic areas are open again after months of repair work.",
+    "body": "Crews finished regrading the main trail and replacing three footbridges damaged in the spring floods. The picnic pavilions reopened this week, and the community garden plots will be available for registration starting Monday. The parks department thanked residents for their patience during the closure.",
+    "access": "free"
+  },
+  {
+    "id": "art-003",
+    "title": "Quiet Fold Processors Promise Lower Laptop Fan Noise",
+    "section": "Technology",
+    "date": "2026-12-02",
+    "summary": "A startup claims its new chip design cuts thermal output enough to remove cooling fans entirely.",
+    "body": "LEAK-MARKER-art-003 The company's engineering lead described a layered cooling approach that spreads heat across a wider surface instead of concentrating it near the processor core, claiming this allows fanless laptops to sustain full performance for over an hour of continuous video editing. Independent benchmarks have not yet been published, and several engineers contacted for comment were skeptical that the approach would hold up under sustained workloads without additional testing.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-004",
+    "title": "City Council Approves Budget for Bike Lane Expansion",
+    "section": "Local",
+    "date": "2026-12-03",
+    "summary": "Twelve kilometers of new protected bike lanes are planned for next year.",
+    "body": "LEAK-MARKER-art-004 The council voted seven to two in favor of the expansion, which will connect three residential districts to the downtown core with physically separated lanes rather than painted lines. Construction is expected to begin in March and proceed in phases, with the downtown segment prioritized first. Critics raised concerns about reduced on-street parking along two of the affected corridors, and the council agreed to review parking impact data after the first phase.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-005",
+    "title": "Local Bakery Wins Regional Pastry Competition",
+    "section": "Local",
+    "date": "2026-12-03",
+    "summary": "A family-run bakery took first place for its layered almond pastry.",
+    "body": "The bakery has operated in the same storefront for three generations and entered the regional competition for the first time this year. The owners said they plan to add the winning pastry to their regular menu starting next week.",
+    "access": "free"
+  },
+  {
+    "id": "art-006",
+    "title": "Startup's Battery Claims Draw Scrutiny From Engineers",
+    "section": "Technology",
+    "date": "2026-12-04",
+    "summary": "Several battery researchers question a startup's claimed charging speed for its new cell design.",
+    "body": "LEAK-MARKER-art-006 The startup announced a battery cell it says can reach eighty percent charge in under four minutes, a figure well beyond current commercial cells. Three independent researchers who reviewed the public test data said the numbers were measured under conditions unlikely to reflect normal use, including a charge cycle performed at a controlled low temperature. The company has not yet responded to requests for the full test methodology.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-007",
+    "title": "Regional Chess Club Hosts Open Tournament",
+    "section": "Culture",
+    "date": "2026-12-04",
+    "summary": "Players of all ages competed in the club's annual open tournament this weekend.",
+    "body": "Over sixty players registered for the weekend event, including a record number of entrants under age twelve. The club's youngest winner, age nine, took third place in the beginner bracket.",
+    "access": "free"
+  },
+  {
+    "id": "art-008",
+    "title": "Mid-Size Retailer Reports Wider Losses Than Expected",
+    "section": "Business",
+    "date": "2026-12-05",
+    "summary": "The chain's quarterly results fell short of its own earlier guidance.",
+    "body": "LEAK-MARKER-art-008 The retailer reported a wider quarterly loss than it had projected two months earlier, citing softer demand in its home goods division and higher shipping costs. Management said it would close twelve underperforming stores over the next year and shift investment toward its online storefront. Analysts on the earnings call pressed executives on whether the online push could offset the closures, and the company declined to give a specific revenue target.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-009",
+    "title": "New Rooftop Greenhouse Supplies Downtown Restaurants",
+    "section": "Business",
+    "date": "2026-12-05",
+    "summary": "A rooftop farm above a parking structure now supplies herbs to a dozen local restaurants.",
+    "body": "The greenhouse uses recirculated rainwater and LED grow lights to produce herbs and leafy greens year-round. Its operators say the short supply chain cuts delivery time to under two hours for most downtown customers.",
+    "access": "free"
+  },
+  {
+    "id": "art-010",
+    "title": "Researchers Map Migration Route of Coastal Seabird",
+    "section": "Science",
+    "date": "2026-12-06",
+    "summary": "Tracking tags revealed a previously unknown stopover point along the species' migration path.",
+    "body": "LEAK-MARKER-art-010 Researchers attached lightweight tracking tags to forty birds over two breeding seasons and found that most individuals paused at a wetland site not previously known to be part of the route. The finding has prompted a conservation group to request protected status for the wetland before planned drainage work begins next year. The research team plans to publish the full tracking dataset next spring.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-011",
+    "title": "Community Theater Announces Spring Season Lineup",
+    "section": "Culture",
+    "date": "2026-12-06",
+    "summary": "Three plays and a youth showcase are planned for the upcoming season.",
+    "body": "The theater's spring lineup includes two returning favorites and one new production written by a local playwright. Tickets for season members go on sale next week, with general sales to follow.",
+    "access": "free"
+  },
+  {
+    "id": "art-012",
+    "title": "Semiconductor Shortage Eases for Mid-Range Chips",
+    "section": "Technology",
+    "date": "2026-12-07",
+    "summary": "Supply constraints that affected mid-range chips for two years are finally lifting.",
+    "body": "LEAK-MARKER-art-012 Industry data shows lead times for mid-range chips have dropped from over forty weeks to under twelve, as new fabrication capacity came online in three regions. Manufacturers of home appliances and mid-range vehicles said they expect to clear remaining backlogs within two quarters. High-end chip supply remains constrained, with lead times largely unchanged from a year ago.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-013",
+    "title": "Youth Soccer League Expands to Two New Neighborhoods",
+    "section": "Sports",
+    "date": "2026-12-07",
+    "summary": "The league added two new neighborhood teams ahead of the spring season.",
+    "body": "Registration for the new teams filled within a week of opening, prompting the league to add a waiting list for the first time. Coaches for both teams will be announced before winter break.",
+    "access": "free"
+  },
+  {
+    "id": "art-014",
+    "title": "City's Water Utility Faces Questions Over Aging Pipes",
+    "section": "Local",
+    "date": "2026-12-08",
+    "summary": "An internal report flagged a quarter of the city's water pipes as past their expected service life.",
+    "body": "LEAK-MARKER-art-014 The internal report, obtained through a records request, found that roughly a quarter of the water system's pipes have exceeded their designed service life, with the oldest sections dating to a construction program from over seventy years ago. The utility said a replacement plan is being finalized but declined to give a specific budget figure before the next council session. Residents in two older neighborhoods have reported repeated discoloration in tap water over the past year.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-015",
+    "title": "Local Author's Debut Novel Shortlisted for Regional Prize",
+    "section": "Culture",
+    "date": "2026-12-08",
+    "summary": "A first-time novelist from the area has been shortlisted for a regional literary prize.",
+    "body": "The novel, set in a fictional coastal town, took the author six years to complete while working a full-time job. The winner will be announced at a ceremony in the spring.",
+    "access": "free"
+  },
+  {
+    "id": "art-016",
+    "title": "Manufacturer Recalls Space Heater Over Fire Risk",
+    "section": "Business",
+    "date": "2026-12-09",
+    "summary": "A home goods manufacturer issued a recall for a popular space heater model.",
+    "body": "LEAK-MARKER-art-016 The recall affects roughly two hundred thousand units sold over the past eighteen months after the company received reports of the internal thermostat failing to shut the unit off at the rated temperature. No injuries have been confirmed, but the company said several reports described visible scorching near the unit's base. Owners are advised to stop using the heater immediately and contact the manufacturer for a replacement or refund.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-017",
+    "title": "Farmers Market Extends Season Into Winter Months",
+    "section": "Local",
+    "date": "2026-12-09",
+    "summary": "The seasonal market will stay open through January for the first time.",
+    "body": "Organizers said enough vendors offered winter produce and preserved goods to justify extending the market's usual autumn closing date. A heated tent will cover half the vendor stalls during the coldest months.",
+    "access": "free"
+  },
+  {
+    "id": "art-018",
+    "title": "Lab Reports Progress on Room-Temperature Superconductor Claim",
+    "section": "Science",
+    "date": "2026-12-10",
+    "summary": "A university lab says it has partially reproduced a disputed superconductor result.",
+    "body": "LEAK-MARKER-art-018 The lab reported observing a partial drop in electrical resistance under specific pressure conditions, falling short of the full superconducting effect claimed by the original paper. The lead researcher cautioned that the result does not confirm the original claim and that contamination in the sample has not been ruled out. Two other labs attempting the same reproduction have not yet reported results.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-019",
+    "title": "Downtown Mural Project Enters Final Phase",
+    "section": "Culture",
+    "date": "2026-12-10",
+    "summary": "The multi-block mural project is set to finish ahead of its spring deadline.",
+    "body": "Local artists have completed six of the eight planned wall murals depicting the neighborhood's history. The remaining two walls are scheduled for completion by late February.",
+    "access": "free"
+  },
+  {
+    "id": "art-020",
+    "title": "Regional Airline Adds Direct Route to Mountain Resort Town",
+    "section": "Business",
+    "date": "2026-12-11",
+    "summary": "A new seasonal direct flight will connect the city to a popular ski destination.",
+    "body": "LEAK-MARKER-art-020 The airline said the seasonal route will run three times a week during the winter months, cutting travel time to the resort town from over five hours by car to under ninety minutes by air. The airline's regional director said ticket pricing would be announced closer to the route's launch date, and that the route's continuation next season would depend on early bookings. Local tourism officials welcomed the announcement, saying it could extend the resort's typical booking window.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-021",
+    "title": "High School Robotics Team Advances to National Finals",
+    "section": "Sports",
+    "date": "2026-12-11",
+    "summary": "The school's robotics team qualified for the national finals after a strong regional showing.",
+    "body": "The team's robot completed its obstacle course run in record time during the regional qualifier. Students have been fundraising for the trip to the national competition in the spring.",
+    "access": "free"
+  },
+  {
+    "id": "art-022",
+    "title": "New Soil Sensor Network Aims to Predict Drought Stress Early",
+    "section": "Science",
+    "date": "2026-12-12",
+    "summary": "Agricultural researchers deployed a sensor network to detect early signs of drought stress in crops.",
+    "body": "LEAK-MARKER-art-022 The network of soil moisture and sap-flow sensors is designed to flag drought stress in crops roughly ten days before visible wilting appears, giving farmers more time to adjust irrigation. Early results from the first growing season showed the system correctly flagged stress in three of four test fields, though it also produced one false alarm attributed to a faulty sensor. The research team is expanding the network to ten additional farms next season.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-023",
+    "title": "City Library Branch Reopens With Expanded Hours",
+    "section": "Local",
+    "date": "2026-12-12",
+    "summary": "The renovated branch library reopened with extended weekend hours.",
+    "body": "The renovation added a dedicated children's reading room and doubled the number of public computer terminals. The branch will now be open until 8pm on weekends, up from its previous 5pm closing time.",
+    "access": "free"
+  },
+  {
+    "id": "art-024",
+    "title": "Logistics Firm Under Pressure Over Driver Scheduling Software",
+    "section": "Business",
+    "date": "2026-12-13",
+    "summary": "Drivers say an automated scheduling system is assigning routes without adequate rest breaks.",
+    "body": "LEAK-MARKER-art-024 A group of drivers filed a complaint alleging the company's route-assignment software routinely scheduled back-to-back shifts with rest breaks shorter than required under regional transport rules. The company said the software includes a compliance check and that any violations were isolated errors, though it did not dispute that at least a dozen such cases had been identified internally over the past year. A regulatory review of the software's scheduling logic is expected to begin next month.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-025",
+    "title": "Amateur Astronomy Club Captures Rare Comet Image",
+    "section": "Science",
+    "date": "2026-12-13",
+    "summary": "Local astronomers captured a detailed image of a comet visible only briefly this month.",
+    "body": "Club members set up telescopes at a dark-sky site outside the city to photograph the comet during its closest approach. The image has been submitted to a national amateur astronomy archive.",
+    "access": "free"
+  },
+  {
+    "id": "art-026",
+    "title": "Panel Debates Whether Remote Work Has Peaked",
+    "section": "Opinion",
+    "date": "2026-12-14",
+    "summary": "A panel of local business leaders disagreed sharply over whether remote work arrangements have plateaued.",
+    "body": "LEAK-MARKER-art-026 Panelists split roughly evenly between those who argued remote work has settled into a stable long-term pattern and those who believe a gradual return to office attendance is already underway among larger employers. One panelist pointed to internal data from her own company showing office attendance had risen for three consecutive quarters, while another argued that figure reflected her specific industry rather than a broader trend. No consensus was reached, though several panelists agreed that hybrid arrangements were likely to remain the default for most office workers.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-027",
+    "title": "Op-Ed: The Case for Shorter City Council Meetings",
+    "section": "Opinion",
+    "date": "2026-12-14",
+    "summary": "A guest columnist argues that longer council meetings do not produce better decisions.",
+    "body": "The columnist argues that meetings extending past midnight tend to produce rushed votes on later agenda items rather than careful deliberation. The piece suggests splitting long agendas across two sessions instead.",
+    "access": "free"
+  },
+  {
+    "id": "art-028",
+    "title": "Youth Baseball League Sees Record Sign-Ups",
+    "section": "Sports",
+    "date": "2026-12-15",
+    "summary": "Registration numbers for the spring youth league are the highest in a decade.",
+    "body": "LEAK-MARKER-art-028 League organizers said sign-ups were already twenty percent above last year's total with two weeks left before the registration deadline, prompting them to add two additional age divisions to handle demand. The league is now recruiting volunteer coaches and said it may need to secure an additional field if registrations continue at the current pace. A waiting list has already opened for the youngest age group.",
+    "access": "subscriber"
+  },
+  {
+    "id": "art-029",
+    "title": "Neighborhood Association Plants Two Hundred Trees",
+    "section": "Local",
+    "date": "2026-12-15",
+    "summary": "Volunteers planted two hundred trees along a residential corridor this weekend.",
+    "body": "The planting was organized by a neighborhood association as part of a multi-year effort to restore tree cover lost to a storm five years ago. Organizers said a second planting event is planned for early spring.",
+    "access": "free"
+  },
+  {
+    "id": "art-030",
+    "title": "Op-Ed: Why Small Bookstores Still Matter",
+    "section": "Opinion",
+    "date": "2026-12-16",
+    "summary": "A columnist reflects on what independent bookstores offer that online retailers cannot replicate.",
+    "body": "LEAK-MARKER-art-030 The columnist describes a conversation with a longtime bookstore owner who said the store's value lay less in its inventory than in its staff's willingness to recommend a book nobody was searching for. The piece argues that this kind of unplanned discovery is difficult to replicate through algorithmic recommendations, and that the city's remaining independent stores deserve more active support from local shoppers during the holiday season.",
+    "access": "subscriber"
+  }
+]
