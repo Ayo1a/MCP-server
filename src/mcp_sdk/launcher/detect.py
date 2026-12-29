@@ -19,10 +19,18 @@ from pathlib import Path
 from typing import Callable, Literal
 
 ClientName = Literal[
-    "cursor", "vscode", "goose", "claude_desktop", "librechat", "gemini_cli", "n8n"
+    "cursor",
+    "vscode",
+    "goose",
+    "claude_desktop",
+    "librechat",
+    "gemini_cli",
+    "n8n",
+    "langchain",
+    "llamaindex",
 ]
 
-# Fixed presentation order for the 7 launcher-managed clients.
+# Fixed presentation order for the 9 launcher-managed clients/integrations.
 CLIENTS: tuple[ClientName, ...] = (
     "cursor",
     "vscode",
@@ -31,11 +39,17 @@ CLIENTS: tuple[ClientName, ...] = (
     "librechat",
     "gemini_cli",
     "n8n",
+    "langchain",
+    "llamaindex",
 )
 
-# cli.py offers these two regardless of what detect() finds, since neither
-# has a persistent "installed" state of its own - both just need `npx`.
-ALWAYS_OFFERED: frozenset[ClientName] = frozenset({"gemini_cli", "n8n"})
+# cli.py offers these regardless of what detect() finds: gemini_cli/n8n have
+# no persistent "installed" state of their own (both just need `npx`), and
+# langchain/llamaindex are library integrations run via `scripts/setup_*.py`
+# rather than a separate installed application.
+ALWAYS_OFFERED: frozenset[ClientName] = frozenset(
+    {"gemini_cli", "n8n", "langchain", "llamaindex"}
+)
 
 
 @dataclass(frozen=True)
@@ -124,6 +138,35 @@ def detect_n8n() -> Detection:
     return Detection("n8n", False, "'npx' not found on PATH")
 
 
+def detect_langchain() -> Detection:
+    """Always offered (see ALWAYS_OFFERED) - this is a library integration
+    run via scripts/setup_langchain.py, not an installed application, so
+    this only reports whether the optional dependency group is importable."""
+    try:
+        import langchain_mcp_adapters  # noqa: F401
+    except ImportError:
+        return Detection(
+            "langchain",
+            False,
+            'langchain-mcp-adapters not installed - run: pip install -e ".[langchain]"',
+        )
+    return Detection("langchain", True, "langchain_mcp_adapters is importable")
+
+
+def detect_llamaindex() -> Detection:
+    """Always offered (see ALWAYS_OFFERED) - same reasoning as detect_langchain,
+    for the LlamaIndex optional dependency group."""
+    try:
+        import llama_index.tools.mcp  # noqa: F401
+    except ImportError:
+        return Detection(
+            "llamaindex",
+            False,
+            'llama-index-tools-mcp not installed - run: pip install -e ".[llamaindex]"',
+        )
+    return Detection("llamaindex", True, "llama_index.tools.mcp is importable")
+
+
 _DETECTORS: dict[ClientName, Callable[[], Detection]] = {
     "cursor": detect_cursor,
     "vscode": detect_vscode,
@@ -132,6 +175,8 @@ _DETECTORS: dict[ClientName, Callable[[], Detection]] = {
     "librechat": detect_librechat,
     "gemini_cli": detect_gemini_cli,
     "n8n": detect_n8n,
+    "langchain": detect_langchain,
+    "llamaindex": detect_llamaindex,
 }
 
 

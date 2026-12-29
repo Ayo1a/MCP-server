@@ -2,7 +2,7 @@
 Interactive entry point behind `python -m mcp_sdk.launcher`.
 
 Shows what's detected on this machine (see detect.py), lets the user pick
-one of the 7 supported clients, and dispatches to that client's
+one of the 9 supported clients/integrations, and dispatches to that client's
 wire_<client>.py module. Each wire_<client>.py is expected to expose
 `run(*, dry_run: bool = False, api_key: str | None = None) -> None` - this
 file only needs to find and call it, so adding a new client never requires
@@ -43,6 +43,8 @@ LABELS: dict[ClientName, str] = {
     "librechat": "LibreChat (Docker)",
     "gemini_cli": "Gemini CLI",
     "n8n": "n8n",
+    "langchain": "LangChain (library, runs scripts/setup_langchain.py)",
+    "llamaindex": "LlamaIndex (library, runs scripts/setup_llamaindex.py)",
 }
 
 

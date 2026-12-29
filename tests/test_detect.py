@@ -24,7 +24,7 @@ def test_detection_shape_for_each_client():
 
 def test_always_offered_is_a_subset_of_clients():
     assert detect.ALWAYS_OFFERED <= set(detect.CLIENTS)
-    assert detect.ALWAYS_OFFERED == {"gemini_cli", "n8n"}
+    assert detect.ALWAYS_OFFERED == {"gemini_cli", "n8n", "langchain", "llamaindex"}
 
 
 def test_detect_cursor_found(monkeypatch):
@@ -126,3 +126,46 @@ def test_detect_gemini_cli_and_n8n_both_key_on_npx(monkeypatch):
     monkeypatch.setattr(detect.shutil, "which", lambda cmd: None)
     assert detect.detect_gemini_cli().installed is False
     assert detect.detect_n8n().installed is False
+
+
+def _block_import(monkeypatch, blocked_name: str) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == blocked_name or name.startswith(blocked_name + "."):
+            raise ImportError(f"No module named '{blocked_name}' (faked for this test)")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+
+
+def test_detect_langchain_installed():
+    # Really installed in this venv (pyproject's "langchain" extra) - no faking needed.
+    d = detect.detect_langchain()
+    assert d.installed is True
+    assert "importable" in d.detail
+
+
+def test_detect_langchain_not_installed(monkeypatch):
+    _block_import(monkeypatch, "langchain_mcp_adapters")
+    d = detect.detect_langchain()
+    assert d.installed is False
+    assert "langchain-mcp-adapters" in d.detail
+    assert "pip install" in d.detail
+
+
+def test_detect_llamaindex_installed():
+    # Really installed in this venv (pyproject's "llamaindex" extra) - no faking needed.
+    d = detect.detect_llamaindex()
+    assert d.installed is True
+    assert "importable" in d.detail
+
+
+def test_detect_llamaindex_not_installed(monkeypatch):
+    _block_import(monkeypatch, "llama_index")
+    d = detect.detect_llamaindex()
+    assert d.installed is False
+    assert "llama-index-tools-mcp" in d.detail
+    assert "pip install" in d.detail

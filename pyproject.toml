@@ -12,6 +12,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+langchain = ["langchain-mcp-adapters", "langgraph", "langchain-google-genai"]
+llamaindex = ["llama-index-core", "llama-index-tools-mcp==0.4.8", "llama-index-llms-google-genai"]
 
 [build-system]
 requires = ["hatchling"]
