@@ -42,6 +42,7 @@ def test_ensure_librechat_yaml_idempotent_and_preserves_other_servers(_isolated_
     final = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
     assert "some-other-server" in final["mcpServers"]
     assert final["mcpServers"][w.MCP_SERVER_NAME]["url"] == w.MCP_SERVER_URL
+    assert final["mcpServers"][w.MCP_SERVER_NAME]["headers"] == {"X-API-Key": "${MCP_API_KEY}"}
     assert w.MCP_SERVER_HOST_PORT in final["mcpSettings"]["allowedAddresses"]
     # Appending twice doesn't duplicate the allowed address.
     w.ensure_librechat_yaml()
@@ -54,6 +55,7 @@ def test_ensure_override_yaml_injects_placeholder_only_no_secret(_isolated_dir):
     override = yaml.safe_load((_isolated_dir / "docker-compose.override.yml").read_text(encoding="utf-8"))
     api = override["services"]["api"]
     assert f"{w.GOOGLE_KEY_ENV_VAR}=${{{w.GOOGLE_KEY_ENV_VAR}}}" in api["environment"]
+    assert f"{w.DEMO_API_KEY_ENV_VAR}=${{{w.DEMO_API_KEY_ENV_VAR}}}" in api["environment"]
     assert {"type": "bind", "source": "./librechat.yaml", "target": "/app/librechat.yaml"} in api["volumes"]
 
 
@@ -123,3 +125,22 @@ def test_run_live_injects_key_only_into_subprocess_env(monkeypatch, _isolated_di
     assert "fake-secret-key" not in override_text
     env_text = (_isolated_dir / ".env").read_text(encoding="utf-8")
     assert "fake-secret-key" not in env_text
+
+
+def test_run_live_keeps_gemini_key_and_demo_key_separate(monkeypatch, _isolated_dir):
+    """Regression test: run()'s api_key parameter (the gated-access demo
+    key) and its internal resolve_api_key() result (the real Gemini LLM
+    key) used to share the same local variable name - a collision that
+    silently discarded the demo key. Both must land correctly and
+    separately in the `docker compose up` subprocess's env."""
+    monkeypatch.setattr(w, "detect_librechat", lambda: Detection("librechat", True, "ready"))
+    monkeypatch.setattr(w, "resolve_api_key", lambda env_var, **kw: "fake-gemini-llm-key")
+
+    launch_calls = []
+    monkeypatch.setattr(w, "_run", lambda cmd, **k: launch_calls.append((cmd, k)))
+
+    w.run(dry_run=False, api_key="demo-subscriber-key-001")
+
+    env = launch_calls[0][1]["env"]
+    assert env[w.GOOGLE_KEY_ENV_VAR] == "fake-gemini-llm-key"
+    assert env[w.DEMO_API_KEY_ENV_VAR] == "demo-subscriber-key-001"

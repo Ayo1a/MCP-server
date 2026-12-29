@@ -25,6 +25,16 @@ look like a broken/anonymous Gemini endpoint until you provide it yourself,
 e.g.:
     PowerShell:  $env:GOOGLE_KEY = "<your key>"; docker compose up -d
     bash:        GOOGLE_KEY="<your key>" docker compose up -d
+
+Gated-access demo key: librechat.yaml's mcpServers entry declares headers:
+{"X-API-Key": "${MCP_API_KEY}"} - LibreChat's own documented ${ENV_VAR}
+header substitution, resolved from the container's environment. Injected
+the same way as GOOGLE_KEY above: a placeholder in docker-compose.override.yml,
+the real value only ever set on the `docker compose up` subprocess's env.
+This module never runs `docker compose` against an already-running
+deployment on its own initiative - applying a docker-compose.override.yml
+change to a live instance needs a container recreate, which is the user's
+call, not this launcher's.
 """
 
 from __future__ import annotations
@@ -48,6 +58,7 @@ MCP_SERVER_URL = "http://host.docker.internal:9000/mcp"
 MCP_SERVER_HOST_PORT = "host.docker.internal:9000"  # allowedAddresses format: no protocol, no path
 MODEL = "gemini-3.5-flash"
 GOOGLE_KEY_ENV_VAR = "GOOGLE_KEY"  # LibreChat's own .env convention - distinct from GEMINI_API_KEY/GOOGLE_API_KEY used by other clients in this project
+DEMO_API_KEY_ENV_VAR = "MCP_API_KEY"  # gated-access demo key, forwarded as a header to mcp_server
 
 
 def _run(cmd: list[str], **kwargs: object) -> None:
@@ -72,7 +83,8 @@ def _print_dry_run_plan() -> None:
     print(f"    and allows {MCP_SERVER_HOST_PORT}")
     print(
         f"  - would ensure {LIBRECHAT_DIR / 'docker-compose.override.yml'} mounts librechat.yaml and injects "
-        f"{GOOGLE_KEY_ENV_VAR}=${{{GOOGLE_KEY_ENV_VAR}}} (placeholder only, no literal secret in the file)"
+        f"{GOOGLE_KEY_ENV_VAR}=${{{GOOGLE_KEY_ENV_VAR}}} and {DEMO_API_KEY_ENV_VAR}=${{{DEMO_API_KEY_ENV_VAR}}} "
+        "(placeholders only, no literal secret in the file)"
     )
     if platform.system() == "Linux":
         print("  - (Linux) would add extra_hosts: host.docker.internal:host-gateway to the 'api' service")
@@ -136,6 +148,10 @@ def ensure_librechat_yaml() -> None:
     mcp_servers[MCP_SERVER_NAME] = {
         "type": "streamable-http",
         "url": MCP_SERVER_URL,
+        # Placeholder only - LibreChat's own documented ${ENV_VAR} header
+        # substitution resolves this from the container's environment at
+        # connect time, so the literal demo key is never written here.
+        "headers": {"X-API-Key": f"${{{DEMO_API_KEY_ENV_VAR}}}"},
     }
 
     # LibreChat blocks MCP servers on private/internal addresses by default
@@ -171,9 +187,10 @@ def ensure_override_yaml() -> None:
     # `environment:` also takes precedence over `env_file: .env`, so this
     # wins regardless of whatever sentinel value GOOGLE_KEY has in .env.
     environment = api.setdefault("environment", [])
-    env_entry = f"{GOOGLE_KEY_ENV_VAR}=${{{GOOGLE_KEY_ENV_VAR}}}"
-    if env_entry not in environment:
-        environment.append(env_entry)
+    for env_var in (GOOGLE_KEY_ENV_VAR, DEMO_API_KEY_ENV_VAR):
+        env_entry = f"{env_var}=${{{env_var}}}"
+        if env_entry not in environment:
+            environment.append(env_entry)
 
     # Docker Desktop (Windows/Mac) resolves host.docker.internal on its own;
     # native Linux Docker Engine needs this explicit mapping (Docker 20.10+).
@@ -198,9 +215,11 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
 
     if dry_run:
         _print_dry_run_plan()
+        if api_key:
+            print(f"[dry-run] would also set {DEMO_API_KEY_ENV_VAR} (gated-access demo key) for that subprocess")
         return
 
-    api_key = resolve_api_key(
+    google_key = resolve_api_key(
         GOOGLE_KEY_ENV_VAR,
         prompt=(
             "Paste your Gemini API key (hidden, from Google AI Studio) - "
@@ -214,7 +233,9 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     ensure_override_yaml()
 
     print("Starting LibreChat (first run pulls several Docker images, can take a few minutes)...")
-    env = {**os.environ, GOOGLE_KEY_ENV_VAR: api_key}
+    env = {**os.environ, GOOGLE_KEY_ENV_VAR: google_key}
+    if api_key:
+        env[DEMO_API_KEY_ENV_VAR] = api_key
     _run(["docker", "compose", "up", "-d"], cwd=LIBRECHAT_DIR, env=env)
 
     print()
@@ -223,11 +244,17 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("self-hosted) - then pick the Google endpoint and ask a question that should")
     print("use a tool, e.g. 'Check if the core API is healthy.'")
     print()
-    print(f"Note: docker-compose.override.yml only ever contains the placeholder ${{{GOOGLE_KEY_ENV_VAR}}}.")
+    print(
+        f"Note: docker-compose.override.yml only ever contains the placeholders ${{{GOOGLE_KEY_ENV_VAR}}} "
+        f"and ${{{DEMO_API_KEY_ENV_VAR}}}."
+    )
     print("If you run `docker compose` manually (outside this launcher) from that directory,")
-    print(f"you must provide {GOOGLE_KEY_ENV_VAR} yourself, e.g.:")
-    print(f'  PowerShell:  $env:{GOOGLE_KEY_ENV_VAR} = "<your key>"; docker compose up -d')
-    print(f'  bash:        {GOOGLE_KEY_ENV_VAR}="<your key>" docker compose up -d')
+    print(f"you must provide both {GOOGLE_KEY_ENV_VAR} and {DEMO_API_KEY_ENV_VAR} yourself, e.g.:")
+    print(
+        f'  PowerShell:  $env:{GOOGLE_KEY_ENV_VAR} = "<your key>"; '
+        f'$env:{DEMO_API_KEY_ENV_VAR} = "<demo key>"; docker compose up -d'
+    )
+    print(f'  bash:        {GOOGLE_KEY_ENV_VAR}="<your key>" {DEMO_API_KEY_ENV_VAR}="<demo key>" docker compose up -d')
 
 
 if __name__ == "__main__":
