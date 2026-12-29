@@ -12,3 +12,5 @@ A run counts as **complete** only when Skipped is 0. The end-to-end tests in `te
 | 2026-12-29 | beca12a | 79 | 0 | 0 | yes | same command (step: core_api_mock gated article endpoints + demo keys) |
 | 2026-12-29 | 3b0937f | 101 | 0 | 0 | yes | same command (step: mcp_server parameterized tools, key forwarding, safe URL building) |
 | 2026-12-29 | 414a5e8 | 110 | 0 | 0 | yes | same command (step: McpClient key support + real end-to-end gating tests, incl. concurrent different-key connections) |
+| 2026-12-29 | d56c060 | 110 | 0 | 0 | yes | same command (step: cli.py free/subscriber key prompt + api_key plumbing across all 7 wire modules, no behavior change yet) |
+| 2026-12-29 | fdd46d9 | 116 | 0 | 0 | yes | same command (step: Cursor header+env-var key injection) |
