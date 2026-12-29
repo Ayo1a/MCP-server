@@ -9,14 +9,71 @@ from mcp_sdk.launcher import wire_cursor as w
 from mcp_sdk.launcher.detect import Detection
 
 
-def test_build_deeplink_matches_known_good_value():
-    # Regression test against the exact deeplink the old hardcoded
-    # scripts/setup_cursor.py used, confirmed by decoding it once.
+@pytest.fixture(autouse=True)
+def _isolated_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(w, "MCP_JSON_PATH", tmp_path / "mcp.json")
+    return tmp_path
+
+
+def _fake_subprocess_run(subprocess_calls):
+    """tasklist calls (from _is_process_running) get a real-shaped fake
+    result; everything else (the actual `cursor` launch) is recorded for
+    the test's own assertions - both go through the same patched
+    subprocess.run, so they have to be told apart by their command."""
+
+    class _FakeCompletedProcess:
+        def __init__(self, stdout: str = "") -> None:
+            self.stdout = stdout
+
+    def fake_run(*args, **kwargs):
+        if args and args[0] and args[0][0] == "tasklist":
+            return _FakeCompletedProcess(stdout="")  # pretend Cursor isn't running
+        subprocess_calls.append((args, kwargs))
+        return None
+
+    return fake_run
+
+
+def test_build_deeplink_includes_header_with_env_var_placeholder():
+    # Cursor's documented mcp.json schema supports "headers" with
+    # "${env:VAR}" substitution; the deeplink's base64 config blob uses the
+    # exact same per-server entry shape, so a fresh one-click install also
+    # gets the header, not just an already-committed mcp.json.
     deeplink = w._build_deeplink()
     assert deeplink.startswith("cursor://anysphere.cursor-deeplink/mcp/install?name=internal-system-bridge&config=")
     config_b64 = deeplink.split("config=", 1)[1]
     decoded = json.loads(base64.b64decode(config_b64).decode("utf-8"))
-    assert decoded == {"url": w.MCP_SERVER_URL}
+    assert decoded == {"url": w.MCP_SERVER_URL, "headers": {"X-API-Key": "${env:MCP_API_KEY}"}}
+
+
+def test_ensure_mcp_json_creates_fresh_file():
+    changed = w.ensure_mcp_json(dry_run=False)
+    assert changed is True
+    config = json.loads(w.MCP_JSON_PATH.read_text(encoding="utf-8"))
+    assert config["mcpServers"][w.SERVER_NAME]["headers"] == {"X-API-Key": "${env:MCP_API_KEY}"}
+
+
+def test_ensure_mcp_json_dry_run_does_not_write():
+    changed = w.ensure_mcp_json(dry_run=True)
+    assert changed is True
+    assert not w.MCP_JSON_PATH.exists()
+
+
+def test_ensure_mcp_json_idempotent():
+    w.ensure_mcp_json(dry_run=False)
+    assert w.ensure_mcp_json(dry_run=False) is False
+
+
+def test_ensure_mcp_json_preserves_unrelated_servers():
+    w.ensure_mcp_json(dry_run=False)
+    existing = json.loads(w.MCP_JSON_PATH.read_text(encoding="utf-8"))
+    existing["mcpServers"]["some-other-server"] = {"url": "http://localhost:1234/mcp"}
+    w.MCP_JSON_PATH.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+
+    changed = w.ensure_mcp_json(dry_run=False)
+    assert changed is False
+    final = json.loads(w.MCP_JSON_PATH.read_text(encoding="utf-8"))
+    assert "some-other-server" in final["mcpServers"]
 
 
 def test_run_exits_when_cursor_not_detected(monkeypatch):
@@ -31,13 +88,14 @@ def test_run_dry_run_does_not_open_anything(monkeypatch):
 
     subprocess_calls = []
     browser_calls = []
-    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: subprocess_calls.append((a, k)))
+    monkeypatch.setattr(w.subprocess, "run", _fake_subprocess_run(subprocess_calls))
     monkeypatch.setattr(w.webbrowser, "open", lambda url: browser_calls.append(url))
 
     w.run(dry_run=True)
 
     assert subprocess_calls == []
     assert browser_calls == []
+    assert not w.MCP_JSON_PATH.exists()
 
 
 def test_run_live_opens_cursor_and_deeplink(monkeypatch):
@@ -45,12 +103,43 @@ def test_run_live_opens_cursor_and_deeplink(monkeypatch):
 
     subprocess_calls = []
     browser_calls = []
-    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: subprocess_calls.append((a, k)))
+    monkeypatch.setattr(w.subprocess, "run", _fake_subprocess_run(subprocess_calls))
     monkeypatch.setattr(w.webbrowser, "open", lambda url: browser_calls.append(url))
 
     w.run(dry_run=False)
 
     assert len(subprocess_calls) == 1
     assert subprocess_calls[0][0][0] == ["cursor", str(w.PROJECT_ROOT)]
+    assert subprocess_calls[0][1]["env"] is None  # no api_key given -> no env override
     assert len(browser_calls) == 1
     assert browser_calls[0] == w._build_deeplink()
+
+
+def test_run_live_with_api_key_sets_env_var_only_for_that_subprocess(monkeypatch):
+    monkeypatch.setattr(w, "detect_cursor", lambda: Detection("cursor", True, r"C:\fake\cursor.CMD"))
+    monkeypatch.delenv(w.API_KEY_ENV_VAR, raising=False)
+
+    subprocess_calls = []
+    monkeypatch.setattr(w.subprocess, "run", _fake_subprocess_run(subprocess_calls))
+    monkeypatch.setattr(w.webbrowser, "open", lambda url: None)
+
+    w.run(dry_run=False, api_key="demo-subscriber-key-001")
+
+    assert subprocess_calls[0][1]["env"][w.API_KEY_ENV_VAR] == "demo-subscriber-key-001"
+    assert w.API_KEY_ENV_VAR not in w.os.environ
+
+
+def test_run_warns_when_cursor_already_running(monkeypatch, capsys):
+    monkeypatch.setattr(w, "detect_cursor", lambda: Detection("cursor", True, r"C:\fake\cursor.CMD"))
+
+    def fake_run(*args, **kwargs):
+        if args and args[0] and args[0][0] == "tasklist":
+            return type("R", (), {"stdout": "Cursor.exe  1234 Console"})()
+        return None
+
+    monkeypatch.setattr(w.subprocess, "run", fake_run)
+    monkeypatch.setattr(w.webbrowser, "open", lambda url: None)
+
+    w.run(dry_run=False)
+
+    assert "already appears to be running" in capsys.readouterr().out
