@@ -8,3 +8,4 @@ Saved evidence from real `pytest` runs. Each run produces two files, named `<dat
 |---|---|---|---|---|
 | 2026-12-29 | 05c29fe | 71 | 0 | `pytest tests/ -v --junitxml=docs/research/test_results/2026-12-29_05c29fe_junit.xml` (baseline, before the gated-access design's implementation) |
 | 2026-12-29 | beca12a | 79 | 0 | same command (step: core_api_mock gated article endpoints + demo keys) |
+| 2026-12-29 | 3b0937f | 101 | 0 | same command (step: mcp_server parameterized tools, key forwarding, safe URL building) |
