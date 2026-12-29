@@ -18,6 +18,15 @@ HTTP like Cursor/Goose/n8n/LibreChat do.
 
 No mcp_sdk.auth use here - unlike LibreChat, there's no separate API key to
 resolve; tool calls run under the user's own Claude Desktop session.
+
+Gated-access demo key: manifest.json declares a `user_config` field marked
+`sensitive: true` - Claude Desktop's own documented mechanism for secrets
+in an MCPB manifest, which it stores in the OS keychain itself (Windows
+Credential Manager here) rather than plaintext, referenced in
+`mcp_config.env` as `${user_config.demo_api_key}`. Like VS Code's `inputs`,
+this launcher can't pre-fill it - the user types/pastes it once into Claude
+Desktop's own extension settings UI when installing/configuring the
+extension; run() prints the chosen value so there's nothing to remember.
 """
 
 from __future__ import annotations
@@ -35,6 +44,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 MANIFEST_PATH = PROJECT_ROOT / "manifest.json"
 VENV_PYTHON = PROJECT_ROOT / "venv" / "Scripts" / "python.exe"
 SERVER_NAME = "internal-system-bridge"
+DEMO_API_KEY_ENV_VAR = "MCP_API_KEY"  # gated-access demo key - stdio, so mcp_server reads it directly from its own env
+USER_CONFIG_KEY = "demo_api_key"
 
 
 def _build_manifest(existing: dict) -> dict:
@@ -51,12 +62,22 @@ def _build_manifest(existing: dict) -> dict:
         "MCP wrapper exposing internal Core API tools, generated dynamically from config/settings.json",
     )
     manifest.setdefault("author", {"name": "Ayo1a"})
+    manifest["user_config"] = {
+        USER_CONFIG_KEY: {
+            "type": "string",
+            "title": "Gated-access demo key",
+            "description": "Paste the free or subscriber demo key (see config/demo_keys.json). Leave blank for the free tier.",
+            "sensitive": True,
+            "required": False,
+        }
+    }
     manifest["server"] = {
         "type": "python",
         "entry_point": "src/mcp_server/main.py",
         "mcp_config": {
             "command": str(VENV_PYTHON),
             "args": ["${__dirname}/src/mcp_server/main.py"],
+            "env": {DEMO_API_KEY_ENV_VAR: f"${{user_config.{USER_CONFIG_KEY}}}"},
         },
     }
     return manifest
@@ -74,7 +95,7 @@ def ensure_manifest(*, dry_run: bool) -> bool:
         return False
 
     if dry_run:
-        print(f"[dry-run] would update {MANIFEST_PATH} (server.entry_point / mcp_config.command / args)")
+        print(f"[dry-run] would update {MANIFEST_PATH} (server.entry_point / mcp_config / user_config.{USER_CONFIG_KEY})")
         return True
 
     MANIFEST_PATH.write_text(json.dumps(desired, indent=2) + "\n", encoding="utf-8")
@@ -99,13 +120,19 @@ def _validate_manifest() -> None:
         print(f"Warning: manifest validation reported an issue (exit {e.returncode}) - review the output above.")
 
 
-def _print_manual_steps() -> None:
+def _print_manual_steps(api_key: str | None) -> None:
     print()
     print("Manual step (Claude Desktop has no CLI/deeplink to automate this):")
     print("  1. In Claude Desktop: Settings -> Extensions -> Advanced settings.")
     print("  2. Click 'Install Unpackaged Extension'.")
     print(f"  3. Select this project's root folder: {PROJECT_ROOT}")
     print(f"  4. It should install as '{SERVER_NAME}' - set its tool permission to Always Allow.")
+    print("     It will ask for the 'Gated-access demo key' (a sensitive field, stored by")
+    print("     Claude Desktop itself in the OS keychain) - this launcher can't pre-fill it.")
+    if api_key:
+        print(f"     Paste this value when prompted: {api_key}")
+    else:
+        print("     Leave it blank if you want the free tier (no key).")
     print("  5. Start a NEW chat (existing chats don't pick up newly installed extensions) and ask e.g.")
     print("     'Check if the core API is healthy.' (core_api_mock must be running first.)")
 
@@ -141,7 +168,7 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     except OSError as e:
         print(f"(couldn't auto-open Explorer: {e} - navigate there manually)")
 
-    _print_manual_steps()
+    _print_manual_steps(api_key)
 
 
 if __name__ == "__main__":

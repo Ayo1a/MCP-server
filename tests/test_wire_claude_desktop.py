@@ -25,6 +25,10 @@ def test_ensure_manifest_creates_fresh_file(_isolated_paths):
     manifest = json.loads(w.MANIFEST_PATH.read_text(encoding="utf-8"))
     assert manifest["server"]["mcp_config"]["command"] == str(w.VENV_PYTHON)
     assert manifest["name"] == w.SERVER_NAME
+    assert manifest["user_config"][w.USER_CONFIG_KEY]["sensitive"] is True
+    assert manifest["server"]["mcp_config"]["env"] == {
+        w.DEMO_API_KEY_ENV_VAR: f"${{user_config.{w.USER_CONFIG_KEY}}}"
+    }
 
 
 def test_ensure_manifest_dry_run_does_not_write(_isolated_paths):
@@ -98,3 +102,25 @@ def test_run_dry_run_does_not_open_explorer(monkeypatch, _isolated_paths):
 
     assert opened == []
     assert w.MANIFEST_PATH.exists() is False
+
+
+def test_run_live_prints_the_chosen_key_for_claude_desktops_own_prompt(monkeypatch, _isolated_paths, capsys):
+    monkeypatch.setattr(w, "detect_claude_desktop", lambda: Detection("claude_desktop", True, "found"))
+    monkeypatch.setattr(w, "_validate_manifest", lambda: None)
+    monkeypatch.setattr(w.os, "startfile", lambda path: None)
+
+    w.run(dry_run=False, api_key="demo-subscriber-key-001")
+
+    out = capsys.readouterr().out
+    assert "demo-subscriber-key-001" in out
+
+
+def test_run_live_with_no_key_tells_user_to_skip_the_prompt(monkeypatch, _isolated_paths, capsys):
+    monkeypatch.setattr(w, "detect_claude_desktop", lambda: Detection("claude_desktop", True, "found"))
+    monkeypatch.setattr(w, "_validate_manifest", lambda: None)
+    monkeypatch.setattr(w.os, "startfile", lambda path: None)
+
+    w.run(dry_run=False, api_key=None)
+
+    out = capsys.readouterr().out
+    assert "free tier" in out
