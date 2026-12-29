@@ -1,10 +1,10 @@
 fastapi
 uvicorn
-mcp
+mcp==1.30.0
 httpx
 pyyaml
 llama-index-core
-llama-index-tools-mcp
+llama-index-tools-mcp==0.4.8
 llama-index-llms-google-genai
 langchain-mcp-adapters
 langgraph

@@ -1,0 +1,113 @@
+"""
+Gemini CLI setup for this project's MCP server (stdio, via the
+.gemini/settings.json already committed in this repo).
+
+Always offered (see detect.ALWAYS_OFFERED) - Gemini CLI has no persistent
+"installed" state of its own to detect; it runs via `npx @google/gemini-cli`
+each time, so the only real pre-flight is "is npx available"
+(detect_gemini_cli()), checked here too so a user who picks it from the menu
+gets a clear reason instead of a raw subprocess failure.
+
+Two things a fresh clone needs beyond the already-committed settings.json:
+1. A Gemini API key.
+2. This project's folder marked as trusted - Gemini CLI disables all MCP
+   servers in a folder it hasn't seen before.
+
+Ported from the old scripts/setup_gemini_cli.py, with the same change
+already made for Goose: the key is resolved through mcp_sdk.auth (env var ->
+OS keychain -> hidden prompt) instead of `setx GEMINI_API_KEY ...`, which
+wrote it permanently into the Windows registry. It's now only ever placed
+into the one `npx @google/gemini-cli` subprocess's environment below.
+
+Consequence: running `npx @google/gemini-cli` directly, outside this
+launcher, won't have GEMINI_API_KEY set unless you provide it yourself:
+    PowerShell:  $env:GEMINI_API_KEY = "<your key>"; npx @google/gemini-cli
+    bash:        GEMINI_API_KEY="<your key>" npx @google/gemini-cli
+
+trustedFolders.json updates are idempotent: only this project's own entry is
+ever (re)written; every other trusted folder already in the file is left
+untouched.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from mcp_sdk.auth import resolve_api_key
+from mcp_sdk.launcher.detect import detect_gemini_cli
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+TRUSTED_FOLDERS_PATH = Path.home() / ".gemini" / "trustedFolders.json"
+GEMINI_API_KEY_ENV_VAR = "GEMINI_API_KEY"  # Gemini CLI's own var - distinct from GOOGLE_API_KEY (Goose) / GOOGLE_KEY (LibreChat)
+
+
+def _normalized_project_path() -> str:
+    # Gemini CLI stores trust keys as lowercase, forward-slash paths
+    # (verified against a real entry in trustedFolders.json).
+    return str(PROJECT_ROOT).replace("\\", "/").lower()
+
+
+def _build_trusted_folders(existing: dict) -> dict:
+    trusted = dict(existing)
+    trusted[_normalized_project_path()] = "TRUST_FOLDER"
+    return trusted
+
+
+def ensure_trusted(*, dry_run: bool) -> bool:
+    """Returns True if trustedFolders.json was (or, in dry-run, would be) changed."""
+    existing = {}
+    if TRUSTED_FOLDERS_PATH.exists():
+        existing = json.loads(TRUSTED_FOLDERS_PATH.read_text(encoding="utf-8")) or {}
+
+    desired = _build_trusted_folders(existing)
+    if desired == existing:
+        print(f"{PROJECT_ROOT} is already trusted ({TRUSTED_FOLDERS_PATH}).")
+        return False
+
+    if dry_run:
+        print(f"[dry-run] would trust {PROJECT_ROOT} in {TRUSTED_FOLDERS_PATH}")
+        return True
+
+    TRUSTED_FOLDERS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    TRUSTED_FOLDERS_PATH.write_text(json.dumps(desired, indent=2), encoding="utf-8")
+    print(f"Trusted {PROJECT_ROOT} -> {TRUSTED_FOLDERS_PATH}")
+    return True
+
+
+def run(*, dry_run: bool = False) -> None:
+    print("Gemini CLI + internal-system-bridge setup")
+    print("-------------------------------------------")
+
+    detection = detect_gemini_cli()
+    if not detection.installed:
+        print(f"Can't set up Gemini CLI: {detection.detail}")
+        print("Install Node.js (which provides npx), then try again.")
+        sys.exit(1)
+
+    ensure_trusted(dry_run=dry_run)
+
+    if dry_run:
+        print(f"[dry-run] would resolve {GEMINI_API_KEY_ENV_VAR} via env var -> OS keychain -> hidden prompt")
+        print("(mcp_sdk.auth); never written to a file or the registry")
+        print("[dry-run] would run: npx @google/gemini-cli   (with GEMINI_API_KEY set only")
+        print("for that subprocess's environment)")
+        return
+
+    api_key = resolve_api_key(
+        GEMINI_API_KEY_ENV_VAR,
+        prompt="Paste your Gemini API key (hidden, from Google AI Studio): ",
+    )
+
+    print()
+    print("Starting Gemini CLI now...")
+    print()
+    env = {**os.environ, GEMINI_API_KEY_ENV_VAR: api_key}
+    subprocess.run(["npx", "@google/gemini-cli"], cwd=PROJECT_ROOT, env=env, shell=True)
+
+
+if __name__ == "__main__":
+    run(dry_run="--dry-run" in sys.argv)
