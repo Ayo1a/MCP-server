@@ -2,7 +2,18 @@
   "servers": {
     "internal-system-bridge": {
       "type": "http",
-      "url": "http://127.0.0.1:9000/mcp"
+      "url": "http://127.0.0.1:9000/mcp",
+      "headers": {
+        "X-API-Key": "${input:mcpApiKey}"
+      }
     }
-  }
+  },
+  "inputs": [
+    {
+      "id": "mcpApiKey",
+      "type": "promptString",
+      "description": "internal-system-bridge gated-access demo key (free or subscriber)",
+      "password": true
+    }
+  ]
 }
