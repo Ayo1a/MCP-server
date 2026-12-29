@@ -19,7 +19,10 @@ def test_ensure_config_creates_fresh_file():
     config = yaml.safe_load(w.CONFIG_PATH.read_text(encoding="utf-8"))
     assert config["active_provider"] == "google"
     assert config["providers"]["google"]["model"] == w.MODEL
-    assert config["extensions"][w.EXTENSION_NAME]["uri"] == w.MCP_SERVER_URL
+    extension = config["extensions"][w.EXTENSION_NAME]
+    assert extension["uri"] == w.MCP_SERVER_URL
+    assert extension["headers"] == {"X-API-Key": "${MCP_API_KEY}"}
+    assert extension["env_keys"] == [w.DEMO_API_KEY_ENV_VAR]
 
 
 def test_ensure_config_dry_run_does_not_write():
@@ -86,3 +89,22 @@ def test_run_live_injects_key_only_into_subprocess_env(monkeypatch):
     assert kwargs["env"][w.GOOGLE_API_KEY_ENV_VAR] == "fake-secret-key"
     # Never persisted to the real process environment (no setx replacement either).
     assert w.GOOGLE_API_KEY_ENV_VAR not in w.os.environ
+
+
+def test_run_live_keeps_gemini_key_and_demo_key_separate(monkeypatch):
+    """Regression test: run()'s api_key parameter (the gated-access demo
+    key) and its internal resolve_api_key() result (the real Gemini LLM
+    key) used to share the same local variable name - a collision that
+    silently discarded the demo key. Both must land correctly and
+    separately in the subprocess env."""
+    monkeypatch.setattr(w, "detect_goose", lambda: Detection("goose", True, r"C:\fake\goose.exe"))
+    monkeypatch.setattr(w, "resolve_api_key", lambda env_var, **kw: "fake-gemini-llm-key")
+
+    launch_calls = []
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: launch_calls.append((a, k)))
+
+    w.run(dry_run=False, api_key="demo-subscriber-key-001")
+
+    env = launch_calls[0][1]["env"]
+    assert env[w.GOOGLE_API_KEY_ENV_VAR] == "fake-gemini-llm-key"
+    assert env[w.DEMO_API_KEY_ENV_VAR] == "demo-subscriber-key-001"

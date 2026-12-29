@@ -25,6 +25,13 @@ you provide it yourself, e.g.:
 config.yaml updates are idempotent: only our own `providers.google` and
 `extensions.<name>` entries are ever (re)written to their canonical value;
 everything else already in the file is preserved as-is.
+
+Gated-access demo key: the extension's `headers` declares X-API-Key as
+"${MCP_API_KEY}", with that variable name listed under `env_keys` - both
+are required together for Goose to actually expand the placeholder from
+its environment. Like the Gemini key above, the chosen demo key is only
+ever placed into the one `goose session` subprocess's environment, never
+written into config.yaml itself.
 """
 
 from __future__ import annotations
@@ -43,6 +50,7 @@ MCP_SERVER_URL = "http://127.0.0.1:9000/mcp"
 EXTENSION_NAME = "internal-system-bridge"
 MODEL = "gemini-3.5-flash"
 GOOGLE_API_KEY_ENV_VAR = "GOOGLE_API_KEY"  # Goose's own override var - distinct from GEMINI_API_KEY (Gemini CLI) / GOOGLE_KEY (LibreChat)
+DEMO_API_KEY_ENV_VAR = "MCP_API_KEY"  # gated-access demo key, forwarded as a header to mcp_server
 CONFIG_PATH = Path(os.environ["APPDATA"]) / "Block" / "goose" / "config" / "config.yaml"
 
 
@@ -68,8 +76,10 @@ def _build_config(existing: dict) -> dict:
         "description": "Internal Core API tools (system reports, health check, image metadata) - local dev MCP server",
         "uri": MCP_SERVER_URL,
         "envs": {},
-        "env_keys": [],
-        "headers": {},
+        # Goose only expands a header's ${VAR} placeholder for variables
+        # listed here - the literal demo key is never written into this file.
+        "env_keys": [DEMO_API_KEY_ENV_VAR],
+        "headers": {"X-API-Key": f"${{{DEMO_API_KEY_ENV_VAR}}}"},
         "timeout": 300,
         "socket": None,
         "bundled": None,
@@ -115,11 +125,13 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     if dry_run:
         print(f"[dry-run] would resolve {GOOGLE_API_KEY_ENV_VAR} via env var -> OS keychain -> hidden prompt")
         print("(mcp_sdk.auth); never written to a file")
-        print(f"[dry-run] would run: {detection.detail} session   (with {GOOGLE_API_KEY_ENV_VAR} set only")
+        if api_key:
+            print(f"[dry-run] would also set {DEMO_API_KEY_ENV_VAR} (gated-access demo key) for that subprocess")
+        print(f"[dry-run] would run: {detection.detail} session   (with these env vars set only")
         print("for that subprocess's environment)")
         return
 
-    api_key = resolve_api_key(
+    google_api_key = resolve_api_key(
         GOOGLE_API_KEY_ENV_VAR,
         prompt="Paste your Gemini API key (hidden, from Google AI Studio): ",
     )
@@ -127,7 +139,9 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print()
     print("Starting goose session now...")
     print()
-    env = {**os.environ, GOOGLE_API_KEY_ENV_VAR: api_key}
+    env = {**os.environ, GOOGLE_API_KEY_ENV_VAR: google_api_key}
+    if api_key:
+        env[DEMO_API_KEY_ENV_VAR] = api_key
     subprocess.run([detection.detail, "session"], env=env)
 
 
