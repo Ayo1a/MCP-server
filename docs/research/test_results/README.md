@@ -19,3 +19,4 @@ A run counts as **complete** only when Skipped is 0. The end-to-end tests in `te
 | 2026-12-29 | 03eb5cf | 124 | 0 | 0 | yes | same command (step: mcp_server shared-httpx-client fix for the concurrency test, found while testing Goose). See `2026-12-29_concurrency-10x-BEFORE-sharedclient-fix.txt` (8/10 passed, 2 ConnectTimeout failures, 0 leaks) and `...-AFTER-sharedclient-fix.txt` (10/10 passed) for the dedicated 10x-repeat diagnostic runs backing this fix. |
 | 2026-12-29 | 89e8d8d | 124 | 0 | 0 | yes | same command (step: Goose header+env_keys key injection; also fixed the same api_key naming collision bug as Gemini CLI) |
 | 2026-12-29 | fcf760b | 126 | 0 | 0 | yes | same command (step: Claude Desktop user_config+env key injection, passed real `mcpb validate`) |
+| 2026-12-29 | 2c04940 | 127 | 0 | 0 | yes | same command (step: LibreChat header+env-placeholder key injection; also fixed the same api_key naming collision bug). Step D complete - all 7 clients wired. |
