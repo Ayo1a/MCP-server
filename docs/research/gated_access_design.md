@@ -1,6 +1,34 @@
 # Design: Gated-Access Demo
 
-Status: proposed, not yet approved / not yet implemented. Written 2026-12-29. This file is the verbatim design message sent in chat, saved on request so nothing is lost or summarized.
+Status: **approved with 12 changes**, implementation in progress. Written 2026-12-29. This file is the verbatim design message sent in chat, saved on request so nothing is lost or summarized, plus the approved corrections appended below verbatim.
+
+---
+
+## Approved changes (sent after the design below, verbatim)
+
+The design is approved with these changes:
+
+1. URL safety: `quote(value, safe="")` does not encode dots. Tested: the value `".."` reaches `/api/v1/` instead of the article route. Reject path values that are empty, `"."` or `".."`, or that contain `"/"` or `"\"`, before sending the request. Add tests for this.
+2. Tests must also go through the real MCP server, not only core_api_mock. Use McpClient over streamable-http and over stdio with: free, subscriber, no key, unknown key. Add two McpClient connections with different keys and many parallel calls. Check with the leak markers.
+3. Over HTTP, a missing X-API-Key header means no key. Never fall back to the server's MCP_API_KEY environment variable. That variable is only for stdio. Add a test.
+4. Search matches only title, summary and section, never the body. Otherwise a search reveals the content of closed articles. Add a test.
+5. `call_endpoint()` expects a flat JSON object. Make sure search results (a list) and errors return readable text and do not crash.
+6. Cursor and any client that reads the key from an environment variable: if the app is already open, a new launch may not pass the variable. Detect this or tell the user to close the app fully first. The Cursor deeplink must carry the same header setting. If no key arrives, the user must be able to see that they are on the free tier, so add the current tier to the article response.
+7. Do a real check for every client, not only Cursor, before claiming that its key mechanism works. Until then mark it "documented, not verified".
+8. Put the LangChain and LlamaIndex adapters in `src/mcp_sdk/integrations/`, not in `launcher/`. Make their packages optional dependencies. For LlamaIndex, pass the header through `BasicMCPClient(url, headers=...)`.
+9. Some existing tests check the old config shape and the old Cursor deeplink. You may update only those expected values. List every changed test and why. Do not remove or weaken any test.
+10. `demo_keys.json` may be in git because the keys are fake. Say so in the file's documentation, and state that a real system would keep keys only on the data provider's side.
+11. Correction for the docs: in `llama-index-tools-mcp` 0.4.8, `aget_tools_from_mcp_url` uses `McpToolSpec` internally, so `McpToolSpec` was exercised. Only `include_resources=True` was not.
+
+Work in small local commits, no push. Run the full test suite after each step. Stop and tell me if something in the design turns out not to work.
+
+12. Save all test evidence in `docs/research/test_results/`. For every full test run save the complete `pytest -v` output and a JUnit XML file. Name them by date and short commit hash, and never overwrite an earlier run. Before you change any code, first save one run of the current 71 tests as the baseline. Add a `README.md` there with a table: date, commit, passed, failed, command. Never save keys. Then commit `docs/research/` locally, no push.
+
+### Further corrections during implementation (Step D checkpoint)
+
+- Before changing any real config file on the user's machine (Goose, Gemini CLI, LibreChat, Claude Desktop, Cursor, VS Code), save a dated backup copy next to it, outside git, and list the backup paths.
+- Do not run `docker compose`, restart containers, or close an open app without asking first.
+- The end-to-end tests are skipped when ports 8000 or 9000 are in use. Every saved test run must report the skipped count too; a run counts as complete only when it has 0 skipped.
 
 ---
 
