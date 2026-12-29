@@ -27,6 +27,12 @@ launcher, won't have GEMINI_API_KEY set unless you provide it yourself:
 trustedFolders.json updates are idempotent: only this project's own entry is
 ever (re)written; every other trusted folder already in the file is left
 untouched.
+
+Gated-access demo key: settings.json's mcpServers.generic-system.headers
+declares X-API-Key as "${MCP_API_KEY}" - Gemini CLI's own documented
+${VAR_NAME} substitution, resolved from the environment at startup. Like
+the Gemini key above, the chosen demo key is only ever placed into this
+one subprocess's environment, never written into settings.json itself.
 """
 
 from __future__ import annotations
@@ -42,7 +48,11 @@ from mcp_sdk.launcher.detect import detect_gemini_cli
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 TRUSTED_FOLDERS_PATH = Path.home() / ".gemini" / "trustedFolders.json"
+SETTINGS_PATH = PROJECT_ROOT / ".gemini" / "settings.json"
 GEMINI_API_KEY_ENV_VAR = "GEMINI_API_KEY"  # Gemini CLI's own var - distinct from GOOGLE_API_KEY (Goose) / GOOGLE_KEY (LibreChat)
+DEMO_API_KEY_ENV_VAR = "MCP_API_KEY"  # gated-access demo key, forwarded as a header to mcp_server
+SERVER_NAME = "generic-system"  # the name already committed in .gemini/settings.json - not renamed here
+MCP_SERVER_URL = "http://127.0.0.1:9000/mcp"
 
 
 def _normalized_project_path() -> str:
@@ -78,6 +88,45 @@ def ensure_trusted(*, dry_run: bool) -> bool:
     return True
 
 
+def _build_settings(existing: dict) -> dict:
+    """Preserves any other servers already configured in this committed
+    file; only our own entry is ever (re)written. Gemini CLI's own
+    documented ${VAR_NAME} substitution resolves the header value from
+    the environment at CLI startup - the literal demo key is never
+    written here."""
+    config = dict(existing)
+    servers = dict(config.get("mcpServers", {}))
+    servers[SERVER_NAME] = {
+        "url": MCP_SERVER_URL,
+        "type": "http",
+        "description": "Generic System MCP Server (local)",
+        "headers": {"X-API-Key": f"${{{DEMO_API_KEY_ENV_VAR}}}"},
+    }
+    config["mcpServers"] = servers
+    return config
+
+
+def ensure_settings_json(*, dry_run: bool) -> bool:
+    """Returns True if .gemini/settings.json was (or, in dry-run, would be) changed."""
+    existing = {}
+    if SETTINGS_PATH.exists():
+        existing = json.loads(SETTINGS_PATH.read_text(encoding="utf-8")) or {}
+
+    desired = _build_settings(existing)
+    if desired == existing:
+        print(f"{SETTINGS_PATH} already up to date.")
+        return False
+
+    if dry_run:
+        print(f"[dry-run] would update {SETTINGS_PATH} (mcpServers.{SERVER_NAME}.headers)")
+        return True
+
+    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_PATH.write_text(json.dumps(desired, indent=2) + "\n", encoding="utf-8")
+    print(f"Updated {SETTINGS_PATH}")
+    return True
+
+
 def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("Gemini CLI + internal-system-bridge setup")
     print("-------------------------------------------")
@@ -89,15 +138,18 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
         sys.exit(1)
 
     ensure_trusted(dry_run=dry_run)
+    ensure_settings_json(dry_run=dry_run)
 
     if dry_run:
         print(f"[dry-run] would resolve {GEMINI_API_KEY_ENV_VAR} via env var -> OS keychain -> hidden prompt")
         print("(mcp_sdk.auth); never written to a file or the registry")
-        print("[dry-run] would run: npx @google/gemini-cli   (with GEMINI_API_KEY set only")
+        if api_key:
+            print(f"[dry-run] would also set {DEMO_API_KEY_ENV_VAR} (gated-access demo key) for that subprocess")
+        print("[dry-run] would run: npx @google/gemini-cli   (with these env vars set only")
         print("for that subprocess's environment)")
         return
 
-    api_key = resolve_api_key(
+    gemini_api_key = resolve_api_key(
         GEMINI_API_KEY_ENV_VAR,
         prompt="Paste your Gemini API key (hidden, from Google AI Studio): ",
     )
@@ -105,7 +157,9 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print()
     print("Starting Gemini CLI now...")
     print()
-    env = {**os.environ, GEMINI_API_KEY_ENV_VAR: api_key}
+    env = {**os.environ, GEMINI_API_KEY_ENV_VAR: gemini_api_key}
+    if api_key:
+        env[DEMO_API_KEY_ENV_VAR] = api_key
     subprocess.run(["npx", "@google/gemini-cli"], cwd=PROJECT_ROOT, env=env, shell=True)
 
 

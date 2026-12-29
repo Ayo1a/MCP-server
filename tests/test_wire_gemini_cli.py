@@ -11,6 +11,7 @@ from mcp_sdk.launcher.detect import Detection
 @pytest.fixture(autouse=True)
 def _isolated_path(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "TRUSTED_FOLDERS_PATH", tmp_path / "trustedFolders.json")
+    monkeypatch.setattr(w, "SETTINGS_PATH", tmp_path / "settings.json")
     return tmp_path
 
 
@@ -43,6 +44,36 @@ def test_ensure_trusted_preserves_other_trusted_folders():
     final = json.loads(w.TRUSTED_FOLDERS_PATH.read_text(encoding="utf-8"))
     assert final["c:/some/other/stale/path"] == "TRUST_FOLDER"
     assert final[w._normalized_project_path()] == "TRUST_FOLDER"
+
+
+def test_ensure_settings_json_creates_fresh_file():
+    changed = w.ensure_settings_json(dry_run=False)
+    assert changed is True
+    config = json.loads(w.SETTINGS_PATH.read_text(encoding="utf-8"))
+    assert config["mcpServers"][w.SERVER_NAME]["headers"] == {"X-API-Key": "${MCP_API_KEY}"}
+
+
+def test_ensure_settings_json_dry_run_does_not_write():
+    changed = w.ensure_settings_json(dry_run=True)
+    assert changed is True
+    assert not w.SETTINGS_PATH.exists()
+
+
+def test_ensure_settings_json_idempotent():
+    w.ensure_settings_json(dry_run=False)
+    assert w.ensure_settings_json(dry_run=False) is False
+
+
+def test_ensure_settings_json_preserves_unrelated_servers():
+    w.ensure_settings_json(dry_run=False)
+    existing = json.loads(w.SETTINGS_PATH.read_text(encoding="utf-8"))
+    existing["mcpServers"]["some-other-server"] = {"url": "http://localhost:1234/mcp"}
+    w.SETTINGS_PATH.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+
+    changed = w.ensure_settings_json(dry_run=False)
+    assert changed is False
+    final = json.loads(w.SETTINGS_PATH.read_text(encoding="utf-8"))
+    assert "some-other-server" in final["mcpServers"]
 
 
 def test_run_exits_when_npx_not_found(monkeypatch):
@@ -82,3 +113,22 @@ def test_run_live_injects_key_only_into_subprocess_env(monkeypatch):
     assert args[0] == ["npx", "@google/gemini-cli"]
     assert kwargs["env"][w.GEMINI_API_KEY_ENV_VAR] == "fake-secret-key"
     assert w.GEMINI_API_KEY_ENV_VAR not in w.os.environ
+
+
+def test_run_live_keeps_gemini_key_and_demo_key_separate(monkeypatch):
+    """Regression test: run()'s api_key parameter (the gated-access demo
+    key) and its internal resolve_api_key() result (the real Gemini LLM
+    key) used to share the same local variable name - a collision that
+    silently discarded the demo key. Both must land correctly and
+    separately in the subprocess env."""
+    monkeypatch.setattr(w, "detect_gemini_cli", lambda: Detection("gemini_cli", True, r"C:\fake\npx.CMD"))
+    monkeypatch.setattr(w, "resolve_api_key", lambda env_var, **kw: "fake-gemini-llm-key")
+
+    launch_calls = []
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: launch_calls.append((a, k)))
+
+    w.run(dry_run=False, api_key="demo-subscriber-key-001")
+
+    env = launch_calls[0][1]["env"]
+    assert env[w.GEMINI_API_KEY_ENV_VAR] == "fake-gemini-llm-key"
+    assert env[w.DEMO_API_KEY_ENV_VAR] == "demo-subscriber-key-001"
