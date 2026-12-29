@@ -20,3 +20,5 @@ A run counts as **complete** only when Skipped is 0. The end-to-end tests in `te
 | 2026-12-29 | 89e8d8d | 124 | 0 | 0 | yes | same command (step: Goose header+env_keys key injection; also fixed the same api_key naming collision bug as Gemini CLI) |
 | 2026-12-29 | fcf760b | 126 | 0 | 0 | yes | same command (step: Claude Desktop user_config+env key injection, passed real `mcpb validate`) |
 | 2026-12-29 | 2c04940 | 127 | 0 | 0 | yes | same command (step: LibreChat header+env-placeholder key injection; also fixed the same api_key naming collision bug). Step D complete - all 7 clients wired. |
+
+**Concurrency diagnostic logs (not full-suite runs, listed separately):** `2026-12-29_concurrency-10x-BEFORE/AFTER-sharedclient-fix.txt` (10x each, same directory) and `2026-12-29_concurrency-50x-BEFORE/AFTER-sharedclient-fix.txt` (50x each; BEFORE run in a separate `git worktree` at commit `12a1184`, AFTER run in this directory at a later commit). Summary: 10x → 8/10 then 10/10; 50x → 47/50 then 50/50. See `docs/research/findings.md` #6 for the full analysis, including the leak-check caveat.
