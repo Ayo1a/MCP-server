@@ -110,7 +110,7 @@ def _print_manual_steps() -> None:
     print("     'Check if the core API is healthy.' (core_api_mock must be running first.)")
 
 
-def run(*, dry_run: bool = False) -> None:
+def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("Claude Desktop + internal-system-bridge setup")
     print("-----------------------------------------------")
 

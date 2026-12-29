@@ -34,7 +34,7 @@ def _build_deeplink() -> str:
     return f"cursor://anysphere.cursor-deeplink/mcp/install?name={SERVER_NAME}&config={config_b64}"
 
 
-def run(*, dry_run: bool = False) -> None:
+def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("Cursor + internal-system-bridge setup")
     print("-----------------------------------------")
 

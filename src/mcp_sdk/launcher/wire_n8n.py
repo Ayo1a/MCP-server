@@ -52,7 +52,7 @@ def _port_open(host: str, port: int, timeout: float = 0.3) -> bool:
         return False
 
 
-def run(*, dry_run: bool = False) -> None:
+def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("n8n + internal-system-bridge setup")
     print("-------------------------------------")
 

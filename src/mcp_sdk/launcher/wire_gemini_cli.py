@@ -78,7 +78,7 @@ def ensure_trusted(*, dry_run: bool) -> bool:
     return True
 
 
-def run(*, dry_run: bool = False) -> None:
+def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("Gemini CLI + internal-system-bridge setup")
     print("-------------------------------------------")
 

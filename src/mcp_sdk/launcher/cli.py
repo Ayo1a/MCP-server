@@ -4,23 +4,36 @@ Interactive entry point behind `python -m mcp_sdk.launcher`.
 Shows what's detected on this machine (see detect.py), lets the user pick
 one of the 7 supported clients, and dispatches to that client's
 wire_<client>.py module. Each wire_<client>.py is expected to expose
-`run(*, dry_run: bool = False) -> None` - this file only needs to find and
-call it, so adding a new client never requires touching cli.py itself. A
-client whose wire_<client>.py doesn't exist yet (most of them, for now) just
-gets a "not built yet" message pointing at its docs/setup_<client>.md.
+`run(*, dry_run: bool = False, api_key: str | None = None) -> None` - this
+file only needs to find and call it, so adding a new client never requires
+touching cli.py itself. A client whose wire_<client>.py doesn't exist yet
+(most of them, for now) just gets a "not built yet" message pointing at its
+docs/setup_<client>.md.
 
 `--dry-run` on the launcher's own command line (`python -m mcp_sdk.launcher
 --dry-run`) is forwarded to whichever wire_<client>.py gets picked, so every
 client gets the same "show the plan, touch nothing" option for free.
+
+After picking a client, the user is asked once which gated-access demo key
+to use (free/subscriber/none) - see config/demo_keys.json. These are
+intentionally fake, public demo keys (not secrets), so this is a plain menu
+pick, not a credential prompt; no keychain involved. n8n is the one
+exception - it has no git-tracked config file to inject a key into at all
+(see docs/research/gated_access_design.md), so it's skipped here.
 """
 
 from __future__ import annotations
 
 import importlib
+import json
 import sys
+from pathlib import Path
 from typing import Callable
 
 from mcp_sdk.launcher.detect import ALWAYS_OFFERED, CLIENTS, ClientName, Detection, detect_all
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DEMO_KEYS_PATH = PROJECT_ROOT / "config" / "demo_keys.json"
 
 LABELS: dict[ClientName, str] = {
     "cursor": "Cursor",
@@ -61,6 +74,24 @@ def _choose(detections: dict[ClientName, Detection]) -> ClientName | None:
     return CLIENTS[int(choice) - 1]
 
 
+def _choose_demo_key() -> str | None:
+    """Which gated-access demo key (see config/demo_keys.json) to use for
+    this connection. Returns None for "no key" - which mcp_server already
+    treats the same as the "free" tier, so skipping is a valid choice, not
+    an error."""
+    keys = json.loads(DEMO_KEYS_PATH.read_text(encoding="utf-8"))
+    print("\nUse the free or subscriber demo key for this connection?")
+    print(f"  f. free       ({keys['free']})")
+    print(f"  s. subscriber ({keys['subscriber']})")
+    print("  n. none (same as free - no key sent)")
+    choice = input("> ").strip().lower()
+    if choice == "s":
+        return keys["subscriber"]
+    if choice == "f":
+        return keys["free"]
+    return None
+
+
 def _dispatch(client: ClientName, *, dry_run: bool = False) -> None:
     module_name = f"mcp_sdk.launcher.wire_{client}"
     try:
@@ -73,7 +104,13 @@ def _dispatch(client: ClientName, *, dry_run: bool = False) -> None:
     run: Callable[..., None] | None = getattr(module, "run", None)
     if run is None:
         raise AttributeError(f"{module_name} must define a run() function")
-    run(dry_run=dry_run)
+
+    if client == "n8n":
+        print("\nn8n has no git-tracked config file to inject a demo key into - see its manual steps.")
+        api_key = None
+    else:
+        api_key = _choose_demo_key()
+    run(dry_run=dry_run, api_key=api_key)
 
 
 def main() -> None:

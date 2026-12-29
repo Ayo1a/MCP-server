@@ -99,7 +99,7 @@ def ensure_config(*, dry_run: bool) -> bool:
     return True
 
 
-def run(*, dry_run: bool = False) -> None:
+def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("Goose + internal-system-bridge setup")
     print("-------------------------------------")
 

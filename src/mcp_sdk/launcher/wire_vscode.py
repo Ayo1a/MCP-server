@@ -67,7 +67,7 @@ def ensure_mcp_json(*, dry_run: bool) -> bool:
     return True
 
 
-def run(*, dry_run: bool = False) -> None:
+def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("VS Code + internal-system-bridge setup")
     print("-----------------------------------------")
 

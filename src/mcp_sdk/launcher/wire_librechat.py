@@ -186,7 +186,7 @@ def ensure_override_yaml() -> None:
     override_path.write_text(yaml.safe_dump(override, sort_keys=False), encoding="utf-8")
 
 
-def run(*, dry_run: bool = False) -> None:
+def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print("LibreChat + internal-system-bridge setup")
     print("-------------------------------------------")
 
