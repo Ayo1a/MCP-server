@@ -1,0 +1,101 @@
+# Findings
+
+One entry per problem found during this project, in the order discovered. Each marks clearly what's **proven** (directly reproduced/observed) versus only a **likely cause** (reasoned from evidence but not independently reproduced). Written 2026-12-29.
+
+---
+
+## 1. Stale pre-migration (Hebrew-path) references
+
+**What happened:** After migrating the repo from a path containing a Hebrew directory segment (`...\ליה\final_project\...`, which caused a `.pth` cp1252 encoding issue on Windows) to a pure-ASCII path, two committed files still referenced the old path: `manifest.json`'s `mcp_config.command`, and an embedded example in `docs/setup_claude_desktop.md`. Separately, the real (non-git-tracked) `~/.gemini/trustedFolders.json` on this machine still had its trust entry keyed to the old path.
+
+**Cause:** The migration updated the working files on disk but not these two already-committed references, and Gemini CLI's trust file (set up before the migration) was never refreshed.
+
+**Fix:** `manifest.json` and `docs/setup_claude_desktop.md` corrected to the current ASCII path. `trustedFolders.json` updated for real (adds the new path's entry, preserves the stale old one rather than deleting it - harmless, matches this project's idempotent "preserve, don't destroy" pattern elsewhere).
+
+**Evidence / commit:** `05c29fe` ("fix: update stale Hebrew path references to ASCII path") for the two repo files. The `trustedFolders.json` fix is a real-file change outside the repo, not a commit - verified by reading the file's content before and after.
+
+**Status: proven.** Both the stale and corrected content were directly read and diffed.
+
+---
+
+## 2. `mcp` 2.x breaking change (FastMCP → MCPServer)
+
+**What happened:** Neither `pyproject.toml` nor `requirements.txt` pinned a version for `mcp`, so a fresh install resolved to `mcp==2.4.1`. This project's code targets the v1 API: `mcp_server/main.py`'s `from mcp.server.fastmcp import FastMCP` and `mcp_sdk/client.py`'s `from mcp.client.streamable_http import streamablehttp_client` both fail to import under 2.x (renamed to `MCPServer` and `streamable_http_client` respectively; `MCPServer`'s constructor also dropped the `host`/`port`/`transport_security` kwargs this project relies on for the LibreChat `host.docker.internal` DNS-rebinding fix).
+
+**Cause:** No upper-bound version pin, combined with `mcp` 2.x being a genuine breaking rewrite, not a patch release.
+
+**Fix:** Pinned `mcp==1.30.0` in both `pyproject.toml` and `requirements.txt`. This forced `llama-index-tools-mcp` down to `0.4.8` too (newer releases require `mcp<3,>=2.0.0`, which conflicts with `mcp<2`) - checked that `0.4.8`'s own declared `llama-index-core` constraint is still satisfied by the installed version, so no further cascade was needed.
+
+**Evidence / commit:** `ede9e42` ("chore: stabilize mcp_sdk launcher, pytest suite, and mcp==1.30.0 pins"). Verified by actually importing both previously-broken symbols under `mcp==1.30.0` and confirming success, plus a live end-to-end tool call through the real server and client.
+
+**Status: proven.** The import failures under 2.x and the import successes under 1.30.0 were both directly reproduced, not inferred.
+
+---
+
+## 3. `..` path-traversal in parameterized tool URLs
+
+**What happened:** The user tested `get_article`'s `id` parameter with the value `".."` and found it reached `/api/v1/` instead of the intended article route.
+
+**Cause:** `urllib.parse.quote(value, safe="")` does not encode `.` or `..` - they are not special characters to `quote()`, only to path *resolution*. The original `build_url()` implementation relied on `quote()` alone for safety, which was insufficient.
+
+**Fix:** Added explicit validation in `build_url()`: a path-placeholder value that is empty, `"."`, `".."`, or contains `/` or `\` is rejected with a `ValueError` *before* the URL is ever built - never reaches `quote()` at all.
+
+**Evidence / commit:** `3b0937f` ("feat(mcp-server): parameterized tools, per-request key forwarding, safe URL building"). `tests/test_mcp_server_tools.py::test_build_url_rejects_dotdot_path_traversal` reproduces the exact reported case; also verified live through the real MCP protocol (a `get_article` call with `id=".."` returns a handled `"Invalid input"` tool result, not a crash, and does not reach `core_api_mock`).
+
+**Status: proven.** The original bug and the fix were both directly reproduced (confirmed `..` → `/api/v1/` before the fix, confirmed rejection after).
+
+---
+
+## 4. `api_key` / resolved-credential naming collision
+
+**What happened:** After adding an `api_key: str | None = None` parameter (the gated-access demo key) to all 7 `wire_<client>.run()` signatures, three of them - `wire_gemini_cli.py`, `wire_goose.py`, `wire_librechat.py` - already had an existing local variable *also* named `api_key`, holding the result of `resolve_api_key()` (the real Gemini LLM credential for that client). Reassigning it silently discarded whatever demo key had been passed in.
+
+**Cause:** The plumbing commit that added the parameter didn't check each file for an existing same-named local variable.
+
+**Fix:** Renamed the local variable in each of the three files (`gemini_api_key`, `google_api_key`, `google_key` respectively), so both the real LLM key and the demo key land correctly and separately in the relevant subprocess's environment. Added a dedicated regression test per file.
+
+**Evidence / commit:** `22346dd` (Gemini CLI), `89e8d8d` (Goose), `2c04940` (LibreChat) - each includes a `test_run_live_keeps_gemini_key_and_demo_key_separate`-style test.
+
+**Status: proven.** Each regression test demonstrates both keys landing correctly post-fix; inspection of the pre-fix code confirms the collision would have discarded the demo key.
+
+---
+
+## 5. VS Code `${env:VAR}` substitution is broken in `mcp.json` headers
+
+**What happened:** While researching how to inject the demo key into VS Code's `.vscode/mcp.json` without writing it to a tracked file, found that VS Code's documented `${env:VAR}` substitution for MCP server headers is the subject of an open, currently-unresolved GitHub issue.
+
+**Cause:** An upstream VS Code bug, not something in this project's control.
+
+**Fix / mitigation:** Used VS Code's other documented mechanism instead - a top-level `inputs` entry (`type: promptString`, `password: true`) referenced via `${input:<id>}`, which is not reported as broken. Consequence: the launcher can't pre-fill this value the way it can for Cursor/Gemini CLI/Goose; the user pastes it into VS Code's own prompt once (the launcher prints the value so there's nothing to remember).
+
+**Evidence / commit:** `0973f50` ("feat(vscode): inject gated-access demo key via inputs + headers"). Reference: [microsoft/vscode#336232 - "`${env:VAR}` is not substituted in mcp.json server headers"](https://github.com/microsoft/vscode/issues/336232).
+
+**Status: likely cause, not independently reproduced.** The existence of the upstream bug report is confirmed (a real, findable GitHub issue), but it was not independently tested against the exact VS Code version installed on this machine (1.151.1) - the `inputs`-based mechanism was chosen specifically to avoid needing to find out firsthand.
+
+---
+
+## 6. Concurrency failure under 40-way load (`httpx.ConnectTimeout`)
+
+**What happened:** The required "two connections, many parallel calls" test (`test_two_connections_with_different_keys_never_cross_over`, 20 calls × 2 keys = 40 concurrent) failed intermittently under real system load - some calls returned `"Error communicating with Core API: "` with an empty detail.
+
+**Cause:** `mcp_server/main.py`'s `call_endpoint()` created a brand-new `httpx.AsyncClient()` (and therefore a brand-new TCP connection) for *every single tool call*. Under 40 simultaneous calls, that's 40 simultaneous fresh connection attempts; under this session's heavy system load (many hours in, several other windows/processes open), some of those attempts timed out.
+
+**Fix:** One `httpx.AsyncClient` is now created once per server process via FastMCP's `lifespan` hook (created inside the running event loop, closed automatically on shutdown), reused across all tool calls. The client is never constructed with a default header (each call still passes its own `X-API-Key` per-request), and `client.cookies.clear()` runs in a `finally` after every call so the shared client can never carry state from one caller's response into another caller's next request.
+
+**Evidence / commit:** `03eb5cf` ("fix(mcp-server): share one httpx.AsyncClient instead of one per call"). Diagnosed in order, per instruction: fixed the error message first (to observe the real exception type) → confirmed `httpx.ConnectTimeout` via a real failing run → ran the test 10x before the fix (8 passed, 2 `ConnectTimeout` failures) → applied the fix → ran it 10x after (10 passed, 0 failures). A 50x/50x repeat (before: a separate git worktree at the pre-fix commit `12a1184`; after: this directory) is in progress - see `docs/research/test_results/` for the saved logs once complete.
+
+**Status: proven** that creating one client per call fails under load (reproduced the exact exception type, 10/10 clean afterward); **confirmed via `grep`** that no subscriber content ever leaked to a free caller in any failure, before or after.
+
+---
+
+## 7. LlamaIndex agent hang after 2 successful tool calls
+
+**What happened:** The user's manual run showed the agent making 2 successful `CallToolRequest` calls (visible in the server log), then waiting indefinitely with no answer until `Ctrl+C`.
+
+**Cause investigation:** Read `GoogleGenAI`'s and `FunctionAgent`'s code paths - found **no timeout configured anywhere in the chain**: not on `GoogleGenAI` (no `http_options.timeout` set), not around `agent.run(...)` in `scripts/setup_llamaindex.py`'s chat loop. This is *consistent with* the final LLM synthesis call simply never returning (Gemini-side latency/"thinking" behavior on newer models, or a stalled connection), but the exact root cause was not determined - reproducing it would require a real Gemini key, which was deliberately not used for this (per the project's key-handling rules).
+
+**Fix:** **Proposed but not yet applied.** The plan (from the approved design) is to wrap `agent.run(message)` in `asyncio.wait_for(..., timeout=90)`, catch `TimeoutError`, and print a message distinguishing "the 2 tool calls succeeded; the model's final answer didn't return in time" from a tool failure - without changing any Gemini generation parameters, since that would be an unverified guess-fix.
+
+**Status of the fix: pending, scheduled for Step E** (this request's follow-up, alongside the LangChain raw-content-print fix and the `GOOGLE_API_KEY`/`GEMINI_API_KEY` ambiguity fix - all three were approved in an earlier message but had not yet been implemented when this findings file was written; Step E touches both `scripts/setup_langchain.py` and `scripts/setup_llamaindex.py` anyway for the adapter rewrite, so all three land together there).
+
+**Status: likely cause only, not reproduced.** No timeout exists in the code - that's a directly-observed fact - but whether that's *the* cause of this specific hang (versus some other issue) has not been confirmed by reproducing the hang itself.
