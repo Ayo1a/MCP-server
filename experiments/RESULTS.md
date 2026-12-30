@@ -308,6 +308,42 @@ Full data: `experiments/results/e4_scale.csv` (all 120 rows), `experiments/resul
 
 ---
 
+## E6. Ablation (RQ5)
+
+**Question:** What does each component contribute - what breaks if it's removed?
+
+**Setup:** each of the first 4 components was removed one at a time in `../MCP-server-expcopy` (`experiments/e6_ablation.py`): modify the exact source line(s), start fresh servers, run one targeted test, restore via `git checkout --` (verified `git status` was clean again before moving to the next), repeat. The 5th component (the `mcp==1.30.0` pin) needed its own fresh, separate temporary venv (`../MCP-server-e6-tempvenv`, `mcp` installed with no version pin) per instruction, and was tested by importing the **unmodified** `mcp_server/main.py` / `mcp_sdk/client.py` source under it - nothing in either file changes for this one, only the installed `mcp` version.
+
+| # | Component removed | Exact change | Test | Result |
+|---|---|---|---|---|
+| 1 | `allowed_hosts` for `host.docker.internal` | Removed `f"host.docker.internal:{_port}"` from `TransportSecuritySettings.allowed_hosts` (`src/mcp_server/main.py`) | POST `/mcp` with `Host: host.docker.internal:<port>` | **Broke as expected**: `421 Invalid Host header` (was `200` before removal - verified against the real project first) |
+| 2 | Access control | `_resolve_tier()` changed to always `return "subscriber"` (`src/core_api_mock/main.py`) | `get_article` on the subscriber article, using the **free** key | **Broke as expected**: subscriber body (`LEAK-MARKER-art-003`) leaked to the free key |
+| 3 | Path-value validation | Removed the `_INVALID_PATH_VALUES`/`"/"`/`"\\"` check in `build_url()` (`src/mcp_server/main.py`) | `get_article(id="..")` | **Broke as expected**: the `"Invalid input: ..."` rejection disappeared; the request reached `/api/v1/` (no matching route) and got a generic `404 Not Found` instead - reproducing the exact historical bug in `docs/research/findings.md` #3 |
+| 4 | Shared HTTP client | `tool_fn` reverted to `async with httpx.AsyncClient() as client:` per call, instead of the shared one from `app_lifespan` (`src/mcp_server/main.py`) | 40 parallel `get_article` calls, mixed free/subscriber keys | **Not reproduced this session**: 0 errors in the original trial, and 0/5 in 5 further repeated trials (6/6 total, 0 failures) - see "Unexpected result" below |
+| 5 | `mcp==1.30.0` version pin | No code change; `mcp` installed with **no version pin** (resolved to 2.4.1) in a separate, fresh temporary venv | Import `mcp_server.main`, then `mcp_sdk.client`, unmodified | **Broke as expected**: `ModuleNotFoundError: No module named 'mcp.server.fastmcp'. This is mcp 2.x, where FastMCP was renamed to MCPServer...`; separately, `ImportError: cannot import name 'streamablehttp_client' ... Did you mean: 'streamable_http_client'?` |
+
+Full data: `experiments/results/e6_ablation.csv`, `experiments/results/e6_shared_client_repeat.csv`, `experiments/results/e6_mcp_version.csv`. Chart: `experiments/figures/e6_ablation.png`.
+
+![E6 ablation](figures/e6_ablation.png)
+
+### Interpretation
+
+- **4 of 5 components broke exactly as expected** when removed, each in a distinct, specific way (a transport-security rejection, a content leak, a lost input-validation error, an import-time crash) - each is load-bearing for a different one of this project's own stated guarantees (Docker connectivity, gating, safe URL-building, and the ability to run at all under the pinned dependency).
+- **Component 3's exact failure mode changed slightly from the original historical description** (`docs/research/findings.md` #3 describes reaching `/api/v1/`; this run's error text is a generic FastAPI 404 at that same path) - consistent with the same underlying bug, confirmed independently rather than just cited.
+- **Component 5 reproduces the exact historical finding (`docs/research/findings.md` #2) precisely**, down to the library's own suggested fix text in the error message.
+
+### Unexpected result, reported as instructed
+
+**The shared-HTTP-client ablation did not reproduce a failure in any of 6 total trials** (1 original + 5 repeated, all at n=40 parallel calls) in this session - unlike the historical finding (`docs/research/findings.md` #6), which found a ~6% per-call failure rate under heavy system load at the time. The ablation itself was verified correctly applied each time (the exact diff was printed and matched expectations, and `git status` confirmed a clean restore after each trial) - this is not a methodology failure. **The most likely explanation, not independently confirmed, is that concurrency failures of this kind are load-dependent**: the original finding was explicit that it required "this session's heavy system load" to manifest, and at a genuine ~6% per-call rate, 40 calls would still be expected to show at least one failure in roughly 91% of trials - getting 0/6 is itself somewhat surprising if that rate still held unchanged, suggesting system load differed between the two sessions. **No claim is made here that the underlying vulnerability (one shared TCP-connection-starved pool under N-way concurrency) is any less real than E2/the historical finding already showed** - only that this particular re-test, under this session's conditions, didn't observe it.
+
+### Limitations
+
+- Each component was tested with one targeted check, not an exhaustive test suite - "broke as expected" means the specific, predicted failure mode was observed, not that every possible consequence of removing that component was explored.
+- Components were ablated one at a time, never in combination - interaction effects between removed components (e.g. does removing both access control *and* path validation together behave differently than either alone?) were not tested.
+- The shared-HTTP-client result above is a real limitation of what this specific re-test could show this session, not a claim that the historical finding was wrong - see E2 and `docs/research/findings.md` #6 for the actual evidence that this failure mode is real.
+
+---
+
 ## Answers to the research questions (short form)
 
 *(Filled in as each experiment completes — see each RQ's linked experiment(s) for the full data and reasoning.)*

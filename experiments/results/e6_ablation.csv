@@ -1,0 +1,5 @@
+component,broke_as_expected,leaked_with_free_key,n_calls,n_errors,result_snippet,status_code
+allowed_hosts_host_docker_internal,True,,,,,421
+access_control,True,True,,,,
+path_value_validation,True,,,,Error communicating with Core API (HTTPStatusError): Not Found,
+shared_http_client,False,,40,0,,
