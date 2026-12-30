@@ -203,6 +203,8 @@ The launcher offers 9 entries: **Cursor, VS Code, Goose, Claude Desktop, Gemini 
 
 For Claude Desktop specifically: manual edits to `claude_desktop_config.json` **do not work** on the Microsoft Store build — it overwrites the file on launch. Use **Settings → Extensions → Install Unpackaged Extension**, pointed at this repo's `manifest.json`, instead (the launcher still handles the demo-key side of this for you).
 
+For n8n specifically: unlike every other client here, n8n has no config file to template — the launcher generates a workflow (`Manual Trigger` → `MCP Client`) and a Header Auth credential whose value is an `={{$env.MCP_API_KEY}}` expression (never a literal key in any file), imports both via the n8n CLI, and starts n8n itself with the key only in that one process's environment. This needs a one-time, ~2 GB pinned install (`npm install n8n@2.49.9 --prefix <dir>` — the launcher prints the exact command if it's missing) and, once n8n is running, creating the local-only owner account in the browser the first time. See `docs/setup_n8n.md` for the full mechanism and its one disclosed trade-off.
+
 ---
 
 ## 🏃 Running Locally
