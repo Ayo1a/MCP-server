@@ -132,6 +132,26 @@ install directory - never this project's own folder, never any other
 n8n data folder on this machine. `N8N_DIAGNOSTICS_ENABLED=false` and
 `N8N_VERSION_NOTIFICATIONS_ENABLED=false` turn off telemetry and the
 update-check network call.
+
+## A real manual run found a bug here: the chosen key never arrived
+
+cli.py used to special-case n8n, always calling this module's run() with
+api_key=None regardless of what the user picked at the launcher's own
+demo-key menu - so a subscriber run silently behaved like free. Fixed in
+cli.py (n8n now goes through the same `_choose_demo_key()` path as every
+other client); see `docs/research/findings.md` and `tests/test_cli.py`
+for the regression test, which goes through `_dispatch()` for all 9
+clients rather than calling `run()` directly, since calling run()
+directly is exactly what missed this bug the first time.
+
+While fixing that, a second, related gap was closed: this process
+inherits the whole shell environment (`{**os.environ}`), and
+`N8N_BLOCK_ENV_ACCESS_IN_NODE=false` above means any workflow in this
+instance can read any of it via `$env`. Any `MCP_API_KEY` already set in
+the inherited environment, or model keys such as `GEMINI_API_KEY`/
+`GOOGLE_API_KEY` (not relevant to this client at all - no model is in
+scope here), are explicitly removed before the chosen key (if any) is
+set - see run() below.
 """
 
 from __future__ import annotations
@@ -330,8 +350,19 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     print(f"Wrote {WORKFLOW_JSON_PATH}")
     print(f"Wrote {CREDENTIAL_JSON_PATH} (expression only, no literal key)")
 
-    n8n_env = {
-        **os.environ,
+    n8n_env = {**os.environ}
+    # n8n inherits this whole environment, and N8N_BLOCK_ENV_ACCESS_IN_NODE
+    # below makes any workflow able to read any of it via $env - so any
+    # leftover key from this shell (e.g. a previous client's run, or this
+    # project's own dev environment) must be scrubbed first. Without this,
+    # "none" chosen at the launcher menu would not actually mean none if
+    # MCP_API_KEY happened to already be set outside this process, and an
+    # inherited GEMINI_API_KEY/GOOGLE_API_KEY would be newly readable by
+    # any workflow in this instance even though no model/LLM is in scope
+    # here at all.
+    for leftover_var in (DEMO_API_KEY_ENV_VAR, "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        n8n_env.pop(leftover_var, None)
+    n8n_env.update({
         "N8N_USER_FOLDER": str(N8N_DATA_DIR),
         "N8N_DIAGNOSTICS_ENABLED": "false",
         "N8N_VERSION_NOTIFICATIONS_ENABLED": "false",
@@ -342,7 +373,7 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
         "N8N_LISTEN_ADDRESS": N8N_HOST_PORT[0],
         "N8N_HOST": N8N_HOST_PORT[0],
         "N8N_PORT": str(N8N_HOST_PORT[1]),
-    }
+    })
 
     print("Importing credential ...")
     subprocess.run(

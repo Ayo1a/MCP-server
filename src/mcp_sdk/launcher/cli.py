@@ -17,9 +17,13 @@ client gets the same "show the plan, touch nothing" option for free.
 After picking a client, the user is asked once which gated-access demo key
 to use (free/subscriber/none) - see config/demo_keys.json. These are
 intentionally fake, public demo keys (not secrets), so this is a plain menu
-pick, not a credential prompt; no keychain involved. n8n is the one
-exception - it has no git-tracked config file to inject a key into at all
-(see docs/research/gated_access_design.md), so it's skipped here.
+pick, not a credential prompt; no keychain involved. This applies to all 9
+clients, including n8n - n8n has no git-tracked config file to inject a key
+into (see docs/research/gated_access_design.md), but it still needs the
+chosen key passed through to wire_n8n.run(), which sets it only in its own
+n8n subprocess's environment (see wire_n8n.py). A previous version of this
+file special-cased n8n to always pass api_key=None here, silently dropping
+whichever key the user picked - see docs/research/findings.md for that bug.
 """
 
 from __future__ import annotations
@@ -107,11 +111,7 @@ def _dispatch(client: ClientName, *, dry_run: bool = False) -> None:
     if run is None:
         raise AttributeError(f"{module_name} must define a run() function")
 
-    if client == "n8n":
-        print("\nn8n has no git-tracked config file to inject a demo key into - see its manual steps.")
-        api_key = None
-    else:
-        api_key = _choose_demo_key()
+    api_key = _choose_demo_key()
     run(dry_run=dry_run, api_key=api_key)
 
 

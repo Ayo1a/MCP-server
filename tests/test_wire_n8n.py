@@ -193,6 +193,45 @@ def test_live_run_imports_credential_then_workflow_then_starts_n8n(monkeypatch):
     assert start_kwargs["env"][w.DEMO_API_KEY_ENV_VAR] == "demo-subscriber-key-001"
 
 
+def test_none_key_really_means_none_even_with_a_leftover_env_var(monkeypatch):
+    """Regression test: n8n inherits the whole shell environment, and
+    N8N_BLOCK_ENV_ACCESS_IN_NODE=false makes any workflow able to read any
+    of it - so a leftover MCP_API_KEY from this shell (e.g. a previous
+    client's run) must not leak into n8n's subprocess just because the
+    user picked "none" at the launcher menu this time."""
+    _up(monkeypatch)
+    monkeypatch.setenv(w.DEMO_API_KEY_ENV_VAR, "leftover-key-from-a-previous-run")
+    calls = []
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: calls.append((a, k)) or _FakeCompleted())
+
+    w.run(dry_run=False, api_key=None)
+
+    start_args, start_kwargs = calls[2]
+    assert start_args[0][1] == "start"
+    assert w.DEMO_API_KEY_ENV_VAR not in start_kwargs["env"]
+
+
+def test_inherited_model_keys_are_scrubbed_from_the_n8n_subprocess(monkeypatch):
+    """No model/LLM is in scope for this client at all (see module
+    docstring - MCP Client, not MCP Client Tool), so an inherited
+    GEMINI_API_KEY/GOOGLE_API_KEY (e.g. left over from a Goose run in the
+    same shell) must not become newly readable by any workflow in this
+    n8n instance just because N8N_BLOCK_ENV_ACCESS_IN_NODE=false is set
+    for it."""
+    _up(monkeypatch)
+    monkeypatch.setenv("GEMINI_API_KEY", "leftover-gemini-key")
+    monkeypatch.setenv("GOOGLE_API_KEY", "leftover-google-key")
+    calls = []
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: calls.append((a, k)) or _FakeCompleted())
+
+    w.run(dry_run=False, api_key="demo-subscriber-key-001")
+
+    start_args, start_kwargs = calls[2]
+    assert "GEMINI_API_KEY" not in start_kwargs["env"]
+    assert "GOOGLE_API_KEY" not in start_kwargs["env"]
+    assert start_kwargs["env"][w.DEMO_API_KEY_ENV_VAR] == "demo-subscriber-key-001"
+
+
 def test_repeat_runs_use_the_same_fixed_ids_every_time(monkeypatch):
     """No "does it already exist" check is needed because n8n's own
     import:workflow/import:credentials overwrite a row with a matching ID

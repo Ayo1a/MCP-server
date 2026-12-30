@@ -16,6 +16,8 @@ npm install n8n@2.49.9 --prefix "$env:USERPROFILE\Documents\ai_demo_n8n"
 
 This installs n8n **once**, into a dedicated folder outside this repository (confirmed by hand: 2,034 MB on disk) — never a bare `npx n8n` on every run, which re-downloads a large dependency tree each time it isn't already warm in npx's own cache (and that cache has been seen to fail its own cleanup on Windows). The launcher below checks for this install and tells you the exact command above if it isn't there yet — it never runs this large download itself.
 
+**Known limitation of this pinned version**: n8n itself prints, both during `npm install` and again at `n8n start`, that running it this way — outside a container — is deprecated and that only the official Docker image continues to receive full support (this npm package still receives security fixes). This project still installs it this way on purpose: a one-off local demo on Windows is simpler without also standing up Docker for it, and the pinned version (2.49.9) is confirmed working end-to-end for everything this project needs from it (see below). This is disclosed here as a real limitation of the chosen setup, not fixed by switching to Docker, since the manual, non-containerized install is itself a deliberate choice for this demo.
+
 ## 3. Run the two servers this needs, each in its own terminal
 
 **Terminal 1 — mock backend:**

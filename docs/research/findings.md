@@ -195,3 +195,21 @@ Six separate observations from one further round of manual runs against Goose, C
 **Evidence:** `docs/research/manual_runs/2026-12-30_goose_free_no_system_tools_incomplete.txt`.
 
 **Status: proven** that this specific run hit a 20/day free-tier quota error (the error message is unambiguous). The claim that this also explains other slow/incomplete behavior elsewhere is a likely cause, stated as such, not re-confirmed for each instance.
+
+---
+
+## 10. The launcher menu silently dropped the chosen demo key for n8n
+
+**What happened:** On 2026-12-30, the user ran a real manual verification through the actual launcher menu (`python -m mcp_sdk.launcher`, pick n8n, choose the subscriber key). The subscriber key never reached n8n: the credential's `$env.MCP_API_KEY` expression resolved to nothing, and `get_article` came back `caller_tier: free` with no `LEAK-MARKER`, even though the exact same workflow had already been confirmed working end-to-end via the `n8n execute` CLI with both demo keys earlier the same day.
+
+**Cause:** `cli.py`'s `_dispatch()` special-cased n8n: instead of calling `_choose_demo_key()` like every other client, it printed an explanation and always passed `api_key=None` to `wire_n8n.run()`, regardless of what the user picked at the menu (there was in fact no n8n-specific key prompt at all - the special case ran before any prompt could appear). This was leftover from an earlier version of `wire_n8n.py` that genuinely had no way to deliver a key; the special case was never removed once the `$env`-expression mechanism was built and confirmed working.
+
+**Why the existing tests missed it:** every `wire_n8n.py` test in `tests/test_wire_n8n.py` calls `w.run(api_key=...)` directly, bypassing `cli.py` entirely - so they correctly proved the mechanism *inside* `wire_n8n.py` works, but none of them exercised the actual path a real user takes (the menu, then `_dispatch()`, then `run()`). The CLI-level check done earlier in this project (`n8n execute` against a manually-built workflow) had the same blind spot: it never went through `cli.py` either. No existing test called `cli._dispatch()` for any client, for n8n or otherwise, so this category of bug (the menu's choice not reaching the client it's for) had no test surface at all until now.
+
+**Fix:** removed the n8n special case in `cli.py` - it now calls `_choose_demo_key()` and passes the result to `run()` exactly like the other 8 clients. Added `tests/test_cli.py`, which calls the real `_dispatch()` (not `run()` directly) for all 9 clients, parametrized over free/subscriber/none, confirming the key typed at the menu is exactly what each client's `run()` receives - this is the test that would have caught this bug, and will catch the same class of bug for any future client.
+
+**Related, found while fixing this:** `wire_n8n.py` builds its subprocess environment as `{**os.environ, ...}` - inheriting the whole shell's environment - and separately sets `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`, which lets any workflow in that n8n instance read any environment variable via `$env`. This means a leftover `MCP_API_KEY` from an earlier run in the same shell could reach n8n even when the user picks "none" this time, and an inherited `GEMINI_API_KEY`/`GOOGLE_API_KEY` (left over from a Goose run, say) would become newly readable by any workflow in this n8n instance even though no model or LLM key is in scope for n8n at all. Fixed by explicitly removing all three from the subprocess's environment before (optionally) setting the chosen key. Covered by two new tests in `tests/test_wire_n8n.py`.
+
+**Evidence / commit:** see `docs/research/test_results/README.md` for the fix commit's evidence entry.
+
+**Status: proven.** The silent fallback to the free tier through the real menu was directly observed by the user; the cause was confirmed by reading `cli.py`'s source, not inferred. The user's manual verification runs (free, then subscriber, through the real UI) are still pending re-confirmation after this fix - not yet marked "verified" in `client_connection_matrix.md` for that reason.
