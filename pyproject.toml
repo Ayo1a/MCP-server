@@ -14,10 +14,12 @@ dependencies = [
 dev = ["pytest"]
 langchain = ["langchain-mcp-adapters", "langgraph", "langchain-google-genai"]
 llamaindex = ["llama-index-core", "llama-index-tools-mcp==0.4.8", "llama-index-llms-google-genai"]
-# WebMCP channel experiment (experiments/webmcp, src/webmcp_site). Package
-# only - browsers are NOT downloaded (`playwright install` is never run);
-# tests use the already-installed system Chrome via channel="chrome".
-webmcp = ["playwright"]
+# WebMCP channel experiment (experiments/webmcp, src/webmcp_site).
+# playwright is package-only - browsers are NOT downloaded (`playwright
+# install` is never run); tests use the already-installed system Chrome
+# via channel="chrome". fastapi/uvicorn/jinja2/python-multipart are for
+# src/webmcp_site's own small site (login form via Form(), HTML templates).
+webmcp = ["playwright", "fastapi", "uvicorn", "jinja2", "python-multipart"]
 
 [build-system]
 requires = ["hatchling"]

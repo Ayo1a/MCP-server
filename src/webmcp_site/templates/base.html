@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}WebMCP demo site{% endblock %}</title>
+</head>
+<body>
+  <p style="background:#fffae6;border:1px solid #e0c200;padding:0.5em;">
+    <strong>This is a demo, not a real authentication system.</strong>
+    Logging in only picks one of two fixed, fake demo keys (free or subscriber) - there is no password,
+    no registration, and no real account. See <code>config/demo_keys.json</code>.
+  </p>
+
+  <nav>
+    {% if session %}
+      Logged in as <strong>{{ session.tier }}</strong>.
+      <form method="post" action="/logout" style="display:inline;">
+        <button type="submit">Log out</button>
+      </form>
+    {% else %}
+      Not logged in (free tier).
+      <form method="post" action="/login" style="display:inline;">
+        <button type="submit" name="tier" value="free">Log in as free</button>
+        <button type="submit" name="tier" value="subscriber">Log in as subscriber</button>
+      </form>
+    {% endif %}
+    &nbsp;|&nbsp; <a href="/">Article list</a>
+  </nav>
+  <hr>
+
+  {% block content %}{% endblock %}
+</body>
+</html>
