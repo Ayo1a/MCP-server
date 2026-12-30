@@ -346,12 +346,53 @@ Full data: `experiments/results/e6_ablation.csv`, `experiments/results/e6_shared
 
 ## Answers to the research questions (short form)
 
-*(Filled in as each experiment completes — see each RQ's linked experiment(s) for the full data and reasoning.)*
-
-- **RQ1** (integration effort, E1): *pending*
-- **RQ2** (gating kept for every key/article type/transport, E2): *pending*
-- **RQ3** (performance cost and scaling, E3 + E4): *pending*
-- **RQ4** (backend replaceable without code changes, E5): *pending — theoretical analysis only, not tested*
-- **RQ5** (per-component contribution, E6): *pending*
+- **RQ1 (integration effort, E1):** For one new tool, config-driven cost 1 file / 5 lines / 0 Python files touched; a hand-written baseline cost 1 file / 12 lines / 1 Python file touched. This saving is strictly per-tool - it multiplies with N (number of tools) and is completely independent of per-client wiring cost (0–8 settings per client, measured, unaffected by which tool-registration approach is used). The "total for N tools, M clients" formula is calculated by linear extrapolation from this single N=1 data point, not independently measured for larger N.
+- **RQ2 (gating kept for every key/article type/transport, E2):** Yes, for everything tested: 0 leaks and 0 wrongly-blocked requests across 110 real-protocol checks (4 key types × 2 article types × 2 transports, plus malformed/path-traversal ids, an extra argument carrying the real subscriber demo key, and 50 parallel mixed-key calls). The identical battery against a gating-disabled baseline (separate copy only) leaked in exactly the 33 places predicted. `key_status` was correct in all 16 checks that covered it, in both conditions. This covers this project's own mock backend's gating logic specifically - not a real provider's own access control (see RQ4/E5).
+- **RQ3 (performance cost and scaling, E3 + E4):** The MCP layer adds measurable per-call overhead over this project's mock backend: direct HTTP 1.54ms median vs. MCP stdio 3.67–5.42ms vs. MCP streamable-http 6.78–11.75ms (depending on whether `McpClient`'s automatic `list_tools()` call is included - it roughly doubles latency in both transports). Startup time is flat from 5 to 100 tools (~1720–1729ms); tool-list size grows exactly linearly (~300 bytes/tool); `list_tools()` time grows modestly (4.74ms→7.21ms, 5→100 tools). All absolute numbers are from one loaded, low-power machine - see the environment caveat - and should be read as relative comparisons, not hardware benchmarks.
+- **RQ4 (backend replaceable without code changes, E5 — theoretical only, not tested):** Config-only (just `config/settings.json`) if, and only if, the new backend answers GET requests, returns JSON on success, accepts one static auth header, and implements its own equivalent of this project's gating logic (which lives entirely in `core_api_mock`, not in the MCP layer itself). Outside that envelope, real code changes are needed in `mcp_server/main.py`. This conclusion was reached by reading the code, not by testing against a real alternative backend.
+- **RQ5 (per-component contribution, E6):** 4 of 5 ablated components (DNS-rebinding `allowed_hosts`, access control, path-value validation, the `mcp` version pin) broke in exactly the predicted, specific way when removed - two of them reproducing previously-documented historical bugs precisely, down to exact error text. The 5th (the shared HTTP client) did not reproduce a failure in 6 trials this session, unlike the historical finding that it fails under load - reported as an unexpected result tied to session-to-session load differences, not a correction to that earlier evidence.
 
 ---
+
+## The 5 strongest findings
+
+1. **Config-driven integration touches zero Python files and is strictly cheaper per tool, not per client** (E1): adding a tool cost 5 lines of JSON and no source change, vs. 12 lines of Python for a hand-written equivalent - and this saving multiplies with the number of tools while being completely orthogonal to per-client wiring cost (0–8 settings per client, identical either way).
+2. **Zero leaks across 110 real-protocol access-control checks, including adversarial ones, with the identical battery leaking in exactly the predicted 33 places once gating was deliberately disabled** (E2) - the clearest, most direct evidence this layer's core safety claim holds for everything tested, with a real contrast to show the tests would have caught it if it didn't.
+3. **`McpClient.call_tool()`'s built-in extra `list_tools()` round-trip roughly doubles per-call latency in both transports** (E3) - a concrete, actionable, client-side-only performance finding with zero server changes required to act on it.
+4. **Startup time is completely flat from 5 to 100 tools; tool-list size grows exactly linearly** (E4) - registering many more tools is free at startup, with cost appearing only in steady-state `list_tools()` time and payload size, not in how long the server takes to become ready.
+5. **4 of 5 ablated components broke in exactly the predicted way, two reproducing previously-documented historical bugs precisely** (E6) - direct, independent confirmation that `allowed_hosts`, access control, path-value validation, and the `mcp` version pin are each genuinely load-bearing, not incidental.
+
+## The 5 most important limitations
+
+1. **All timing experiments (E3, E4) ran on one heavily-loaded, low-power machine** (4-core/8-thread 1.00 GHz-class CPU, 0.7–2.3 GB RAM free out of 7.71 GB throughout) - absolute millisecond values are not representative hardware benchmarks; only the relative orderings between conditions are defensible conclusions.
+2. **E1's "total effort for N tools, M clients" formula is a linear extrapolation from a single measured data point** (one new tool, built two ways) - untested for N>1, and the per-client settings count rests on a stated, judgment-based counting rule rather than a fully mechanical metric like `git diff --stat`.
+3. **E2's gating coverage is specific to this project's own mock backend's gating logic** - it demonstrates the MCP layer faithfully forwards keys and never leaks across callers, but says nothing about a real paid-content provider's own access control, which E5 found lives entirely outside the MCP layer.
+4. **E5 is a theoretical, read-only analysis** - none of its "what could break" scenarios (a non-JSON success response, a non-GET method, a different auth scheme) were executed against a real alternative backend; it identifies risks, it does not measure them.
+5. **E6's shared-HTTP-client ablation did not reproduce a failure in 6 trials this session**, unlike the historical finding that it fails under load - a reminder that concurrency-bug ablation results can be session/load-dependent, and "didn't reproduce in this run" is not equivalent to "the bug doesn't exist" (established independently by the historical finding and by E2's own earlier work, not re-established here).
+
+---
+
+## Proof of no code changes
+
+Per instruction, this entire experiment session touched **no files under `src/`, `config/`, `scripts/`, or `tests/`** in this project. Every change needed for E1, E2's baseline, E4, and E6 happened in separate copies outside this project (`../MCP-server-expcopy`, `../MCP-server-e1b`, `../MCP-server-e6-tempvenv`), each restored via `git checkout` and verified clean before moving on.
+
+**Before** (captured at the start of this work, commit `0f454d3`, the last commit before `experiments/` existed):
+```
+$ git status --short
+?? docs/research/webmcp_knowledge.md
+?? docs/research/webmcp_plan.md
+```
+(Both files are the user's own unrelated, pre-existing work - not part of this project's tracked `src/`/`config/`/`scripts/`/`tests/`, and untouched by anything in this session.)
+
+**After** (current, commit `77026a0` and beyond - this file's own commit will follow):
+```
+$ git status --short
+?? docs/research/webmcp_knowledge.md
+?? docs/research/webmcp_plan.md
+
+$ git diff 0f454d3 -- src/ config/ scripts/ tests/ --stat
+(empty - zero changes)
+```
+
+The `git diff` against the commit from before any experiment work began, scoped to exactly the four protected directories, is empty. Everything this session added lives under `experiments/` (scripts, results, figures, this file) or in the three separate copies outside this project.
+
