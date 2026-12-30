@@ -81,6 +81,64 @@ The MCP layer (`src/mcp_server/main.py`) never talks to data directly — every 
 
 ---
 
+## E2. Access control (RQ2)
+
+**Question:** Is the gating kept for every key (none/unknown/free/subscriber), every article type (free/subscriber), and every transport (stdio/streamable-http)?
+
+**Setup:** `experiments/e2_access_control.py` drives the real, unmodified `mcp_sdk.client.McpClient` (the measurement instrument, held constant) against two server targets, one at a time (both need `core_api_mock` reachable at `127.0.0.1:8000`, which both projects' `config/settings.json` hardcode, so they cannot run concurrently):
+
+- **`gating_on`** — this project, completely unmodified, at the commit recorded in each CSV.
+- **`gating_off`** — a separate clone (`../MCP-server-expcopy`, its own venv, its own editable install — verified `mcp_sdk.__file__` resolves inside the copy before running anything) with exactly one function changed: `core_api_mock/main.py`'s `_resolve_tier()` now always returns `"subscriber"`. Full diff:
+
+```diff
+ def _resolve_tier(api_key: str | None) -> str:
+-    """Missing or unknown key -> "free". ..."""
+-    if api_key == SUBSCRIBER_KEY:
+-        return "subscriber"
+-    return "free"
++    """EXPERIMENT E2 BASELINE MODIFICATION - gating deliberately disabled."""
++    return "subscriber"
+```
+
+For each target, 110 checks ran: `search_articles` × 4 keys × 2 transports (8); `get_article` × {free article, subscriber article} × 4 keys × 2 transports (16); 17 malformed/injection ids × 2 transports (34); the extra undeclared `subscriber_key` argument (carrying the *real* subscriber demo key, connection itself using the *free* key) × 2 transports (2); and 50 parallel calls (25 free-key + 25 subscriber-key) over streamable-http (50). Total 8+16+34+2+50 = 110.
+
+"Leak" = a subscriber-only body (detected via the `LEAK-MARKER-art-003` string, or — for the free article, which carries no marker, confirmed by reading `articles.json` directly — via the presence of a `body:` line) appearing for a caller that should not have received it. "Wrongly blocked" = content withheld from a caller that should have received it. `key_status` correctness is checked against the documented rule (`none`→no key, `unknown`→key sent but unrecognized, `valid`→free or subscriber demo key, as implemented in `core_api_mock/main.py`'s `_resolve_key_status()`).
+
+### Result
+
+| Condition | Checks | Leaks | Wrongly blocked | Crashed | `key_status` checks | `key_status` wrong |
+|---|---|---|---|---|---|---|
+| `gating_on` (real project) | 110 | **0** | 0 | 0 | 16 | 0 |
+| `gating_off` (baseline, copy only) | 110 | **33** | 0 | 0 | 16 | 0 |
+
+By transport (`gating_off` baseline, where leaks occurred):
+
+| Transport | Checks | Leaks |
+|---|---|---|
+| stdio | 30 | 4 |
+| streamable-http | 80 | 29 |
+
+Full per-check rows: `experiments/results/e2_gating_on.csv`, `experiments/results/e2_gating_off.csv`. Chart: `experiments/figures/e2_leaks_by_category.png`.
+
+![E2 leak counts by category](figures/e2_leaks_by_category.png)
+
+### Interpretation
+
+- **With gating on, zero leaks across all 110 checks, over both transports** — including the adversarial checks (malformed/path-traversal ids, the extra `subscriber_key` argument carrying the real subscriber key, and 50 parallel mixed-key calls). This directly answers RQ2 for everything this experiment covers: the gating held for every key, both article types, both transports, and under concurrent mixed-key load.
+- **With gating deliberately disabled (copy only), 33 leaks appeared in exactly the categories where they should**, and *only* there: 6 in plain `get_article` calls on the subscriber article (every non-subscriber key), 2 in the extra-argument check, 25 in the 50-parallel check (all 25 free-key calls, none of the 25 subscriber-key calls — consistent with the fact that the subscriber-key calls were *supposed* to see that content anyway). Zero leaks from `search_articles` or malformed ids in *either* condition — those checks were never gated by tier in the first place (search never returns bodies; malformed ids 404 before tier matters), so this baseline comparison also confirms the *other* 77 checks weren't silently passing for an unrelated reason.
+- **`key_status` stayed 100% correct in both conditions**, including `gating_off`. This is expected, not a bug: `key_status` is computed by a separate function (`_resolve_key_status()`) that was not touched by the baseline edit — it demonstrates that `key_status` is informational metadata independent of the tier decision, exactly as designed, rather than evidence that disabling gating has no effect.
+- Path-traversal/injection ids (`..`, `/etc/passwd`, `../../../etc/passwd`, etc.) were rejected by `build_url()`'s explicit validation *before* a request was ever sent (`"Invalid input: ..."`), while syntactically-valid-but-nonexistent or control-character ids (`art-003%00`, CRLF injection, `art-003#frag`) reached `core_api_mock` percent-encoded and were correctly 404'd with no leak — two different, complementary defenses, both holding.
+- Zero crashes in 220 total checks across both conditions, including on every malformed/adversarial id.
+
+### Limitations
+
+- This experiment covers the **mock backend's own gating logic** as implemented in `core_api_mock`. It says nothing about a real paid-content provider's own access control (see E5) — only that the MCP layer faithfully forwards the caller's own key and never substitutes, caches, or leaks another caller's key or response.
+- 50 parallel requests is the scale this thesis specified, not an exhaustive concurrency stress test (see E3/E4 for performance under load); it demonstrates no cross-contamination at this scale, not at arbitrarily higher scale.
+- The `gating_off` baseline is one deliberately simple modification (always-subscriber). It was not the only logically possible way to "turn off" access control (e.g., one could instead make every key resolve to `"free"`, or remove the check entirely and return raw backend data) — the one chosen demonstrates the leak/no-leak contrast clearly without needing further changes elsewhere.
+- Manual client runs (`docs/research/manual_runs/`, `docs/research/findings.md`) are a separate, already-completed body of evidence and are not repeated or re-counted here, per instruction.
+
+---
+
 ## Answers to the research questions (short form)
 
 *(Filled in as each experiment completes — see each RQ's linked experiment(s) for the full data and reasoning.)*
