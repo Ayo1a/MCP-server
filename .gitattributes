@@ -3,8 +3,9 @@
 # On a machine with git's global core.autocrlf=true, a fresh clone was
 # silently converting this file's committed LF endings to CRLF on
 # checkout (confirmed by hand), which changed that measurement's
-# reported line counts for this file (2/1 insertions/deletions vs. the
-# correct 5/4). This line pins it to LF on checkout and commit,
+# reported line counts for this file (5/4 insertions/deletions - the
+# CRLF artifact - instead of the correct 2/1). This line pins it to LF
+# on checkout and commit,
 # regardless of the cloning machine's own git config. No other file in
 # this repository is touched by this rule - nothing else is renormalized.
 src/webmcp_site/exposed_tools.json text eol=lf

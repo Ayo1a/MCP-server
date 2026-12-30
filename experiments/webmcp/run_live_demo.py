@@ -35,7 +35,6 @@ from chrome_launch import WEBMCP_FEATURE_ARGS, record_chrome_launch  # noqa: E40
 CORE_API_PORT = 8000
 SITE_PORT = 8080
 SITE_BASE_URL = f"http://127.0.0.1:{SITE_PORT}"
-CHROME_LOG_PATH = THIS_DIR / "results" / "chrome_launch_log.txt"
 
 
 def _port_open(port: int, timeout: float = 0.2) -> bool:
@@ -78,6 +77,12 @@ def main() -> None:
     )
 
     temp_profile_dir = tempfile.mkdtemp(prefix="webmcp-live-demo-profile-")
+    # Chrome launch is logged to a temp file, not the tracked
+    # experiments/webmcp/results/chrome_launch_log.txt - this script runs
+    # interactively, possibly many times, and would otherwise dirty the
+    # working tree on every live demo (same reasoning as the test suite's
+    # own routine-vs-experiment logging split - see chrome_launch.py).
+    temp_chrome_log_path = Path(tempfile.mkdtemp(prefix="webmcp-live-demo-log-")) / "chrome_launch_log.txt"
     playwright_cm = None
     context = None
     try:
@@ -92,20 +97,33 @@ def main() -> None:
             temp_profile_dir, channel="chrome", headless=False, args=WEBMCP_FEATURE_ARGS,
         )
         line = record_chrome_launch(
-            context, headless=False, run_label="live_demo", log_path=CHROME_LOG_PATH,
+            context, headless=False, run_label="live_demo", log_path=temp_chrome_log_path,
         )
         print(f"[chrome] {line}")
 
-        page = context.new_page()
+        # Reuse the context's own initial blank tab (launch_persistent_context
+        # always starts with exactly one open page - confirmed by hand) instead
+        # of opening a second one with new_page().
+        page = context.pages[0] if context.pages else context.new_page()
         page.goto(f"{SITE_BASE_URL}/demo")
         print(f"\nLive demo open at {SITE_BASE_URL}/demo - a real, temporary Chrome profile (never your personal one).")
-        print("Press Ctrl+C here to stop the demo and shut down both servers.\n")
+        print("Press Ctrl+C, or just close the Chrome window, to stop the demo and shut down both servers.\n")
 
+        # Confirmed by hand: a bare time.sleep() loop here never notices the
+        # window being closed - Playwright's sync API only processes
+        # incoming events (like the page/context actually closing) while a
+        # Playwright call such as wait_for_timeout() is in progress; a plain
+        # time.sleep() starves it, so context.pages stays stale forever (a
+        # real browser killed mid-loop was still reported as 1 open page
+        # 30+ seconds later). page.wait_for_timeout() keeps that dispatch
+        # alive and raises once the page/context is actually gone - caught
+        # below as the "window was closed" signal, same as Ctrl+C.
         while True:
-            if not context.pages:
+            try:
+                page.wait_for_timeout(500)
+            except Exception:  # noqa: BLE001 - "Target page, context or browser has been closed"
                 print("Chrome window closed - shutting down.")
                 break
-            time.sleep(1)
     except KeyboardInterrupt:
         print("\nStopping (Ctrl+C) ...")
     finally:
@@ -120,6 +138,7 @@ def main() -> None:
             except Exception:  # noqa: BLE001
                 pass
         shutil.rmtree(temp_profile_dir, ignore_errors=True)
+        shutil.rmtree(temp_chrome_log_path.parent, ignore_errors=True)
 
         for name, proc in (("webmcp_site", site), ("core_api_mock", core_api)):
             proc.terminate()
