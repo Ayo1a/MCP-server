@@ -37,6 +37,28 @@ Design, per the approved plan:
 
 core_api_mock is never modified - this module only ever calls its
 existing, unmodified endpoints.
+
+Step 3 (tool registration) adds:
+- config/settings.json is read read-only here too (same as mcp_server),
+  but ONLY name/description/parameters ever reach the browser, via
+  GET /api/tools - endpoint_url never leaves this process.
+- src/webmcp_site/exposed_tools.json (its path overridable via
+  WEBMCP_EXPOSED_TOOLS_PATH, so a test can point at a temporary copy
+  without touching the committed file) lists which of settings.json's
+  tool names may be published and called at all. A tool missing from
+  this list is rejected by POST /api/tools/call even though it exists
+  in settings.json - same as a name settings.json never defined.
+- The one tool-call endpoint is POST-only and requires an Origin header
+  that exactly matches this site's own origin (scheme+host+port); a
+  foreign or missing Origin is rejected before anything else runs.
+- The API key used for a call always comes from the caller's current
+  session cookie, resolved fresh on every call (so logging out mid-page
+  immediately drops the next call to free tier) - any "key"/"tier"/
+  "api_key" field in a tool's input is rejected like any other field
+  the tool's declared inputSchema does not define.
+- All document.modelContext calls live in one file,
+  static/webmcp_tools.js, which no-ops if the API is absent so the site
+  still works as an ordinary page.
 """
 
 from __future__ import annotations
@@ -51,7 +73,8 @@ from typing import AsyncIterator
 
 import httpx
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -62,7 +85,11 @@ CORE_API_URL = "http://127.0.0.1:8000"
 ARTICLE_URL_TEMPLATE = f"{CORE_API_URL}/api/v1/articles/{{id}}"
 SEARCH_URL = f"{CORE_API_URL}/api/v1/articles/search"
 DEMO_KEYS_PATH = PROJECT_ROOT / "config" / "demo_keys.json"
+SETTINGS_PATH = PROJECT_ROOT / "config" / "settings.json"
 SESSION_COOKIE_NAME = "webmcp_session"
+
+PORT = int(os.getenv("WEBMCP_PORT", "8080"))
+EXPECTED_ORIGIN = f"http://127.0.0.1:{PORT}"
 
 _demo_keys = json.loads(DEMO_KEYS_PATH.read_text(encoding="utf-8"))
 TIER_KEYS = {"free": _demo_keys["free"], "subscriber": _demo_keys["subscriber"]}
@@ -74,6 +101,88 @@ SESSIONS: dict[str, dict[str, str]] = {}
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
 
 
+def _input_schema_from_parameters(parameters: list[dict]) -> dict:
+    """Builds a JSON Schema object for the browser from settings.json's
+    parameter list - name/type/description/required only, independent of
+    mcp_server's own schema-building (which goes through FastMCP/
+    inspect.signature() instead)."""
+    properties = {}
+    required = []
+    for p in parameters:
+        properties[p["name"]] = {"type": p.get("type", "string"), "description": p.get("description", "")}
+        if p.get("required", False):
+            required.append(p["name"])
+    schema = {"type": "object", "properties": properties, "additionalProperties": False}
+    if required:
+        schema["required"] = required
+    return schema
+
+
+def _validate_tool_input(parameters: list[dict], raw_input: object) -> dict[str, object]:
+    """Only fields the tool's own parameter list declares are accepted -
+    this is also how a 'key'/'tier'/'api_key' field smuggled into a tool
+    call's input is rejected: neither search_articles' nor get_article's
+    declared parameters include any such field, so it is always
+    'unexpected', regardless of its name. Raises ValueError (never lets a
+    malformed call reach build_url or the Core API) with a message safe
+    to show the caller."""
+    if not isinstance(raw_input, dict):
+        raise ValueError("input must be a JSON object")
+
+    allowed_names = {p["name"] for p in parameters}
+    unknown = sorted(set(raw_input) - allowed_names)
+    if unknown:
+        raise ValueError(f"unexpected input field(s): {unknown}")
+
+    validated: dict[str, object] = {}
+    for p in parameters:
+        name = p["name"]
+        if name in raw_input:
+            value = raw_input[name]
+            if p.get("type", "string") == "string" and not isinstance(value, str):
+                raise ValueError(f"field {name!r} must be a string")
+            validated[name] = value
+        elif p.get("required", False):
+            raise ValueError(f"missing required field {name!r}")
+    return validated
+
+
+_exposed_tools_path = Path(os.getenv("WEBMCP_EXPOSED_TOOLS_PATH", str(Path(__file__).resolve().parent / "exposed_tools.json")))
+_exposed_tool_names = json.loads(_exposed_tools_path.read_text(encoding="utf-8"))
+if not isinstance(_exposed_tool_names, list):
+    raise ValueError(f"{_exposed_tools_path} must contain a JSON list of tool names")
+
+_settings = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+_settings_tools_by_name = {t["name"]: t for t in _settings["tools"]}
+
+# A name listed in exposed_tools.json but not defined in settings.json is
+# simply dropped here - never published, never callable - exactly like a
+# name settings.json never had.
+_exposed_ordered = [name for name in _exposed_tool_names if name in _settings_tools_by_name]
+ALLOWED_TOOL_NAMES: set[str] = set(_exposed_ordered)
+
+TOOL_DEFS = {
+    name: {
+        "description": _settings_tools_by_name[name]["description"],
+        "endpoint_url": _settings_tools_by_name[name]["endpoint_url"],
+        "parameters": _settings_tools_by_name[name].get("parameters", []),
+    }
+    for name in _exposed_ordered
+}
+
+# Published to the browser via GET /api/tools: name, description, and a
+# JSON-Schema input shape only. endpoint_url is deliberately absent from
+# this structure, not just unused by the route that returns it.
+PUBLIC_TOOLS = [
+    {
+        "name": name,
+        "description": TOOL_DEFS[name]["description"],
+        "inputSchema": _input_schema_from_parameters(TOOL_DEFS[name]["parameters"]),
+    }
+    for name in _exposed_ordered
+]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with httpx.AsyncClient() as client:
@@ -82,6 +191,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="WebMCP demo site", lifespan=lifespan)
+app.mount(
+    "/static",
+    StaticFiles(directory=str(Path(__file__).resolve().parent / "static")),
+    name="static",
+)
 
 
 def _session_for(request: Request) -> dict[str, str] | None:
@@ -175,8 +289,67 @@ async def logout(request: Request):
     return response
 
 
+@app.get("/api/tools")
+async def list_tools():
+    """Read-only, no session involved - the published shape (name,
+    description, inputSchema) carries nothing session-specific or
+    internal, so this is safe to serve regardless of Origin."""
+    return PUBLIC_TOOLS
+
+
+@app.post("/api/tools/call")
+async def call_tool(request: Request):
+    origin = request.headers.get("origin")
+    if origin is None or origin != EXPECTED_ORIGIN:
+        return JSONResponse({"error": "rejected: missing or foreign Origin"}, status_code=403)
+
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "invalid JSON body"}, status_code=400)
+
+    if not isinstance(body, dict) or "name" not in body:
+        return JSONResponse({"error": "body must be an object with a 'name' field"}, status_code=400)
+
+    tool_name = body.get("name")
+    if tool_name not in ALLOWED_TOOL_NAMES:
+        # Covers both a name settings.json never defined and one that
+        # exists there but is missing from exposed_tools.json - same
+        # rejection either way.
+        return JSONResponse({"error": f"tool {tool_name!r} is not exposed"}, status_code=403)
+
+    tool_def = TOOL_DEFS[tool_name]
+    try:
+        validated_input = _validate_tool_input(tool_def["parameters"], body.get("input", {}))
+    except ValueError as e:
+        return JSONResponse({"error": f"invalid input: {e}"}, status_code=400)
+
+    # Resolved fresh for this call - if the page has since logged out,
+    # this is already None, regardless of what the page's JS last knew.
+    session = _session_for(request)
+    api_key = session["api_key"] if session else None
+
+    try:
+        url = build_url(tool_def["endpoint_url"], validated_input)
+    except ValueError as e:
+        return JSONResponse({"error": f"invalid input: {e}"}, status_code=400)
+
+    client: httpx.AsyncClient = app.state.http_client
+    try:
+        result = await _fetch_json(url, api_key, client)
+    except httpx.HTTPStatusError as e:
+        try:
+            detail = e.response.json().get("detail", str(e))
+        except ValueError:
+            detail = str(e)
+        return JSONResponse({"error": detail}, status_code=e.response.status_code)
+    except httpx.HTTPError as e:
+        return JSONResponse({"error": f"error contacting Core API: {type(e).__name__}"}, status_code=502)
+
+    return JSONResponse({"result": result})
+
+
 if __name__ == "__main__":
     import uvicorn
 
-    port = int(os.getenv("WEBMCP_PORT", "8080"))
-    uvicorn.run(app, host="127.0.0.1", port=port)
+    uvicorn.run(app, host="127.0.0.1", port=PORT)

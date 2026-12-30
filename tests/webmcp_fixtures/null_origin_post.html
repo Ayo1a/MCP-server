@@ -1,0 +1,21 @@
+<!--
+Used by tests/test_webmcp_tools_browser.py to exercise a real POST with NO
+Origin header: a sandboxed iframe without "allow-same-origin" has an
+opaque origin, so a form submitted from inside it sends a literal
+"Origin: null" - this is the standard, real-browser way to produce a
+missing/null Origin, since a normal page's own fetch/form cannot omit it.
+-->
+<!doctype html>
+<html>
+<body>
+<script>
+  var port = new URLSearchParams(location.search).get("port");
+  var iframe = document.createElement("iframe");
+  iframe.sandbox = "allow-forms allow-scripts";
+  iframe.srcdoc =
+    "<form id='f' method='POST' action='http://127.0.0.1:" + port + "/api/tools/call'></form>" +
+    "<script>document.getElementById('f').submit()<\/script>";
+  document.body.appendChild(iframe);
+</script>
+</body>
+</html>
