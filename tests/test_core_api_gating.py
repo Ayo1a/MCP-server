@@ -6,6 +6,7 @@ key, and that search never exposes body text.
 
 from __future__ import annotations
 
+import json
 import socket
 import subprocess
 import sys
@@ -110,6 +111,52 @@ def test_subscriber_article_with_unknown_key_is_restricted(core_api_server):
     assert "body" not in data
     assert data["message"] == "subscription required"
     assert data["caller_tier"] == "free"
+
+
+def test_key_status_is_none_with_no_key(core_api_server):
+    """key_status is purely informational - this asserts it alongside the
+    existing caller_tier check, never in place of it."""
+    resp = _get_article(core_api_server, FREE_ARTICLE_ID)
+    data = resp.json()
+    assert data["key_status"] == "none"
+    assert data["caller_tier"] == "free"
+
+
+def test_key_status_is_valid_with_free_key(core_api_server):
+    resp = _get_article(core_api_server, FREE_ARTICLE_ID, api_key="demo-free-key-001")
+    data = resp.json()
+    assert data["key_status"] == "valid"
+    assert data["caller_tier"] == "free"
+
+
+def test_key_status_is_valid_with_subscriber_key(core_api_server):
+    resp = _get_article(core_api_server, SUBSCRIBER_ARTICLE_ID, api_key=SUBSCRIBER_KEY)
+    data = resp.json()
+    assert data["key_status"] == "valid"
+    assert data["caller_tier"] == "subscriber"
+
+
+def test_key_status_is_unknown_with_unrecognized_key(core_api_server):
+    resp = _get_article(core_api_server, SUBSCRIBER_ARTICLE_ID, api_key="totally-made-up-key")
+    data = resp.json()
+    assert data["key_status"] == "unknown"
+    assert data["caller_tier"] == "free"
+
+
+def test_search_response_has_no_key_status_field(core_api_server):
+    """search_articles has no gating of its own (see its own docstring) -
+    key_status is specific to get_article's per-caller response, not a
+    general field added everywhere."""
+    resp = httpx.get(f"{core_api_server}/api/v1/articles/search", params={"q": "bike"})
+    for article in resp.json():
+        assert "key_status" not in article
+
+
+def test_key_status_never_leaks_the_actual_key_value(core_api_server):
+    resp = _get_article(core_api_server, FREE_ARTICLE_ID, api_key="demo-free-key-001")
+    data = resp.json()
+    assert data["key_status"] in {"none", "unknown", "valid"}
+    assert "demo-free-key-001" not in json.dumps(data)
 
 
 def test_unknown_article_id_is_404(core_api_server):

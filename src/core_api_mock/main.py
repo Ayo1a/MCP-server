@@ -18,6 +18,7 @@ _DEMO_KEYS_PATH = Path(__file__).resolve().parents[2] / "config" / "demo_keys.js
 ARTICLES = json.loads(_ARTICLES_PATH.read_text(encoding="utf-8"))
 ARTICLES_BY_ID = {a["id"]: a for a in ARTICLES}
 _DEMO_KEYS = json.loads(_DEMO_KEYS_PATH.read_text(encoding="utf-8"))
+FREE_KEY = _DEMO_KEYS["free"]
 SUBSCRIBER_KEY = _DEMO_KEYS["subscriber"]
 
 
@@ -28,6 +29,25 @@ def _resolve_tier(api_key: str | None) -> str:
     if api_key == SUBSCRIBER_KEY:
         return "subscriber"
     return "free"
+
+
+def _resolve_key_status(api_key: str | None) -> str:
+    """Purely informational, never a gating input - access is decided only
+    by _resolve_tier() above, and this never changes that. A wrong or
+    missing key currently looks identical to the free tier from the
+    response alone (found during manual testing: a Claude Desktop key that
+    hadn't actually taken effect was indistinguishable from no key at all,
+    see docs/research/findings.md #9e) - this field exists purely so a
+    caller can tell those apart without it affecting what they're allowed
+    to see. "none" (no X-API-Key header/env var sent at all), "unknown" (a
+    key was sent but matches neither demo key), or "valid" (matches the
+    free or the subscriber demo key, whichever tier that key happens to
+    grant). The key itself is never echoed back - only this classification."""
+    if api_key is None:
+        return "none"
+    if api_key == FREE_KEY or api_key == SUBSCRIBER_KEY:
+        return "valid"
+    return "unknown"
 
 # דאטה מדומה עבור כלי הטקסט
 MOCK_TEXT_DATA = {
@@ -99,15 +119,20 @@ def get_article(article_id: str, request: Request):
     summary, and a "subscription required" message - body is never read
     into the response at all in that case, so there's nothing to leak.
     `caller_tier` is always included so a caller can see which tier their
-    key (or lack of one) was resolved to."""
+    key (or lack of one) was resolved to. `key_status` is also always
+    included (see _resolve_key_status) - purely informational, it never
+    changes `caller_tier` or what's returned, only whether a key was sent
+    at all and whether it was recognized."""
     article = ARTICLES_BY_ID.get(article_id)
     if article is None:
         raise HTTPException(status_code=404, detail=f"No article with id {article_id!r}")
 
-    tier = _resolve_tier(request.headers.get("x-api-key"))
+    api_key = request.headers.get("x-api-key")
+    tier = _resolve_tier(api_key)
+    key_status = _resolve_key_status(api_key)
 
     if article["access"] == "free" or tier == "subscriber":
-        return JSONResponse(content={**article, "caller_tier": tier})
+        return JSONResponse(content={**article, "caller_tier": tier, "key_status": key_status})
 
     return JSONResponse(
         content={
@@ -117,5 +142,6 @@ def get_article(article_id: str, request: Request):
             "access": article["access"],
             "message": "subscription required",
             "caller_tier": tier,
+            "key_status": key_status,
         }
     )

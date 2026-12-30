@@ -31,7 +31,7 @@
     },
     {
       "name": "get_article",
-      "description": "Fetches one newspaper article by id. Returns the full article if it is free, or if the caller has a subscriber key. Otherwise returns only the title, summary, and a message that a subscription is required.",
+      "description": "Fetches one newspaper article by id. Returns the full article if it is free, or if the caller has a subscriber key. Otherwise returns only the title, summary, and a message that a subscription is required. The response always includes caller_tier (\"free\" or \"subscriber\") and key_status (\"none\", \"unknown\", or \"valid\") describing the key actually in effect for this connection - these only ever come from this connection's own key; passing any other argument has no effect on them.",
       "endpoint_url": "http://127.0.0.1:8000/api/v1/articles/{id}",
       "parameters": [
         {

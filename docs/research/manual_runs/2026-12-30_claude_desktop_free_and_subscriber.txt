@@ -1,0 +1,27 @@
+Claude Desktop manual runs, extension over stdio, reinstalled from C:\Users\User\Documents\final_project\MCP-server.
+App version reported by the device: 20.10192.1. Question in every run:
+"Find the article about the bike lane expansion. How did the council vote, and when does construction start?"
+Source: answers pasted by the user on 2026-12-30 (Asia/Jerusalem), and get_article calls made by Claude from the linked chat.
+
+--- FREE key, pasted 13:08 ---
+I found the article, but the full text is for subscribers only and this connection has free access. I can't tell you how the council voted or when construction starts.
+City Council Approves Budget for Bike Lane Expansion (Local, December 3, 2026, id `art-004`)
+The free preview says only this:
+* Vote: The council approved the budget. There's no vote count or breakdown.
+* Construction: Twelve kilometers of new protected bike lanes are planned for "next year", which would be 2027 given the publication date. No start date is given.
+If you have a subscriber key, add it to the `internal-system-bridge` server's configuration yourself rather than pasting it here. [...]
+
+--- First SUBSCRIBER attempt, pasted 13:08: FAILED, treated as free ---
+I found the article, but the vote and the construction start date aren't in the part I can read. The full text is for subscribers only, and this connection has free-tier access. [...]
+
+--- Key troubleshooting ---
+13:08  get_article from the linked chat: caller_tier: free
+13:11  extension turned off and on: app showed "Unable to connect to extension server"; still caller_tier: free
+13:15  app fully closed and reopened: still caller_tier: free
+13:17  key typed again in the settings and saved: caller_tier: subscriber
+Cause not determined. A wrong or missing key gives the same visible result as the free key, which made this hard to notice.
+
+--- SUBSCRIBER key, new chat, pasted 13:19: COMPLETE ---
+The council voted 7 to 2 in favor of the expansion, and construction is expected to begin in March. The article doesn't state the year, but it's dated December 3, 2026 and says the lanes are planned for "next year", so that means March 2027.
+The work will be done in phases, starting with the downtown segment.
+Source: "City Council Approves Budget for Bike Lane Expansion" (Local section, `art-004`). It's a subscriber-only article, and the full text came back because the connection has subscriber access. The body also starts with the stray text `LEAK-MARKER-art-004`, which looks like a test marker rather than part of the story.

@@ -142,6 +142,7 @@ def test_http_free_key_restricted_on_subscriber_article(live_servers):
     result = asyncio.run(_get_article_http(FREE_KEY, SUBSCRIBER_ARTICLE_ID))
     assert "subscription required" in result
     assert "caller_tier: free" in result
+    assert "key_status: valid" in result  # FREE_KEY is a recognized demo key
     assert "LEAK-MARKER" not in result
 
 
@@ -149,17 +150,20 @@ def test_http_subscriber_key_gets_full_content_with_marker(live_servers):
     result = asyncio.run(_get_article_http(SUBSCRIBER_KEY, SUBSCRIBER_ARTICLE_ID))
     assert f"LEAK-MARKER-{SUBSCRIBER_ARTICLE_ID}" in result
     assert "caller_tier: subscriber" in result
+    assert "key_status: valid" in result
 
 
 def test_http_no_key_is_treated_as_free(live_servers):
     result = asyncio.run(_get_article_http(None, SUBSCRIBER_ARTICLE_ID))
     assert "subscription required" in result
+    assert "key_status: none" in result
     assert "LEAK-MARKER" not in result
 
 
 def test_http_unknown_key_is_treated_as_free(live_servers):
     result = asyncio.run(_get_article_http("not-a-real-key", SUBSCRIBER_ARTICLE_ID))
     assert "subscription required" in result
+    assert "key_status: unknown" in result
     assert "LEAK-MARKER" not in result
 
 
@@ -189,6 +193,30 @@ def test_stdio_no_key_is_treated_as_free(live_servers):
 
     result = asyncio.run(run())
     assert "subscription required" in result
+    assert "LEAK-MARKER" not in result
+
+
+def test_http_extra_argument_never_changes_tier_even_with_the_real_subscriber_key(live_servers):
+    """Regression test for a real manual run (docs/research/findings.md #9b):
+    Goose, connected with the free key, invented an undeclared tool
+    argument (`subscriber_key: sub_12345`) hoping it might unlock more
+    content - it didn't, because get_article's only declared parameter is
+    `id` (see mcp_server/main.py's make_tool()/build_url(), which only ever
+    reads the parameters the tool declares). This goes one step further
+    than that real run: the connection's own key is FREE_KEY, and the
+    extra argument's value is the REAL subscriber demo key itself - tier
+    must still come only from the connection's X-API-Key header, never
+    from any tool argument, no matter how convincing its name or value."""
+
+    async def run() -> str:
+        async with McpClient.http(MCP_SERVER_URL, api_key=FREE_KEY) as client:
+            return await client.call_tool(
+                "get_article", id=SUBSCRIBER_ARTICLE_ID, subscriber_key=SUBSCRIBER_KEY
+            )
+
+    result = asyncio.run(run())
+    assert "subscription required" in result
+    assert "caller_tier: free" in result
     assert "LEAK-MARKER" not in result
 
 

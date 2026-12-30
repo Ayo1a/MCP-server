@@ -13,6 +13,7 @@ from mcp_sdk.launcher.detect import Detection
 def _isolated_path(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "MCP_JSON_PATH", tmp_path / "mcp.json")
     monkeypatch.setattr(w, "WORKSPACE_DIR", tmp_path / "workspace")
+    monkeypatch.setattr(w, "USER_LEVEL_MCP_JSON_PATH", tmp_path / "user_level_mcp.json")
     return tmp_path
 
 
@@ -160,6 +161,82 @@ def test_run_live_with_api_key_sets_env_var_only_for_that_subprocess(monkeypatch
 
     assert subprocess_calls[0][1]["env"][w.API_KEY_ENV_VAR] == "demo-subscriber-key-001"
     assert w.API_KEY_ENV_VAR not in w.os.environ
+
+
+def test_user_level_entry_missing_header_detects_stale_entry():
+    """Regression test for a real install attempt (docs/research/findings.md
+    #9d): Cursor's own global mcp.json already had a same-named entry with
+    an empty headers dict, left over from before the header mechanism
+    existed, and this silently blocked the install link."""
+    w.USER_LEVEL_MCP_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    w.USER_LEVEL_MCP_JSON_PATH.write_text(
+        json.dumps({"mcpServers": {w.SERVER_NAME: {"url": w.MCP_SERVER_URL, "headers": {}}}}),
+        encoding="utf-8",
+    )
+    assert w._user_level_entry_missing_header() is True
+
+
+def test_user_level_entry_missing_header_false_when_header_present():
+    w.USER_LEVEL_MCP_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    w.USER_LEVEL_MCP_JSON_PATH.write_text(json.dumps({"mcpServers": {w.SERVER_NAME: w._server_entry()}}), encoding="utf-8")
+    assert w._user_level_entry_missing_header() is False
+
+
+def test_user_level_entry_missing_header_false_when_no_entry():
+    w.USER_LEVEL_MCP_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    w.USER_LEVEL_MCP_JSON_PATH.write_text(json.dumps({"mcpServers": {"some-other-server": {}}}), encoding="utf-8")
+    assert w._user_level_entry_missing_header() is False
+
+
+def test_user_level_entry_missing_header_false_when_file_absent():
+    assert w._user_level_entry_missing_header() is False
+
+
+def test_run_never_writes_to_user_level_mcp_json(monkeypatch):
+    """This launcher must never touch Cursor's global mcp.json - it's fully
+    user-owned. Confirms run() leaves a pre-existing stale entry there
+    completely untouched, warning only, even through a full live run."""
+    monkeypatch.setattr(w, "detect_cursor", lambda: Detection("cursor", True, r"C:\fake\cursor.CMD"))
+    monkeypatch.setattr(w.subprocess, "run", _fake_subprocess_run([]))
+    monkeypatch.setattr(w.webbrowser, "open", lambda url: None)
+
+    w.USER_LEVEL_MCP_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    stale_content = json.dumps({"mcpServers": {w.SERVER_NAME: {"url": w.MCP_SERVER_URL, "headers": {}}}})
+    w.USER_LEVEL_MCP_JSON_PATH.write_text(stale_content, encoding="utf-8")
+
+    w.run(dry_run=False)
+
+    assert w.USER_LEVEL_MCP_JSON_PATH.read_text(encoding="utf-8") == stale_content
+
+
+def test_run_warns_about_stale_user_level_entry(monkeypatch, capsys):
+    monkeypatch.setattr(w, "detect_cursor", lambda: Detection("cursor", True, r"C:\fake\cursor.CMD"))
+    monkeypatch.setattr(w.subprocess, "run", _fake_subprocess_run([]))
+    monkeypatch.setattr(w.webbrowser, "open", lambda url: None)
+
+    w.USER_LEVEL_MCP_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    w.USER_LEVEL_MCP_JSON_PATH.write_text(
+        json.dumps({"mcpServers": {w.SERVER_NAME: {"url": w.MCP_SERVER_URL, "headers": {}}}}),
+        encoding="utf-8",
+    )
+
+    w.run(dry_run=False)
+
+    out = capsys.readouterr().out
+    assert "WARNING" in out
+    assert str(w.USER_LEVEL_MCP_JSON_PATH) in out
+    assert "will not edit that file" in out
+
+
+def test_run_does_not_warn_when_no_stale_user_level_entry(monkeypatch, capsys):
+    monkeypatch.setattr(w, "detect_cursor", lambda: Detection("cursor", True, r"C:\fake\cursor.CMD"))
+    monkeypatch.setattr(w.subprocess, "run", _fake_subprocess_run([]))
+    monkeypatch.setattr(w.webbrowser, "open", lambda url: None)
+
+    w.run(dry_run=False)
+
+    out = capsys.readouterr().out
+    assert "WARNING" not in out
 
 
 def test_run_warns_when_cursor_already_running(monkeypatch, capsys):

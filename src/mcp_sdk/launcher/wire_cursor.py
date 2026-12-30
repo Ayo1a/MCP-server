@@ -29,6 +29,18 @@ own shell/file tools, and a real run found Goose using exactly that kind
 of tool to read gated data straight off disk when opened inside this
 project (see docs/research/findings.md #8). This is a mitigation, not a
 security boundary - see workspace.py's docstring for what it doesn't cover.
+
+Cursor also keeps a separate, global mcp.json (USER_LEVEL_MCP_JSON_PATH,
+not the workspace one above) that this module has never written to and
+never will. A real install attempt found a stale same-named entry there,
+left over from manual testing before the header mechanism existed, with
+no X-API-Key header at all - Cursor's own install dialog silently refused
+to replace it ("already in your mcp.json, so it was not replaced"), with
+no visible error beyond that one line (docs/research/findings.md #9d).
+run() now checks for exactly this and tells the user how to fix it by
+hand; it deliberately does not edit that file itself, since Cursor treats
+it as fully user-owned and this module has no way to know what else a
+user may have put in it.
 """
 
 from __future__ import annotations
@@ -39,6 +51,7 @@ import os
 import subprocess
 import sys
 import webbrowser
+from pathlib import Path
 
 from mcp_sdk.launcher.detect import detect_cursor
 from mcp_sdk.launcher.workspace import WORKSPACE_DIR
@@ -47,6 +60,8 @@ SERVER_NAME = "internal-system-bridge"
 MCP_SERVER_URL = "http://127.0.0.1:9000/mcp"
 API_KEY_ENV_VAR = "MCP_API_KEY"
 MCP_JSON_PATH = WORKSPACE_DIR / ".cursor" / "mcp.json"
+USER_LEVEL_MCP_JSON_PATH = Path.home() / ".cursor" / "mcp.json"
+_EXPECTED_HEADER_VALUE = f"${{env:{API_KEY_ENV_VAR}}}"
 
 
 def _server_entry() -> dict:
@@ -92,6 +107,35 @@ def ensure_mcp_json(*, dry_run: bool) -> bool:
     return True
 
 
+def _user_level_entry_missing_header() -> bool:
+    """Read-only check of Cursor's separate, global mcp.json (never written
+    by this module - see USER_LEVEL_MCP_JSON_PATH's docstring note above).
+    True only if a same-named entry already exists there without the
+    expected X-API-Key header - exactly the shape that silently blocked a
+    real install attempt (docs/research/findings.md #9d)."""
+    if not USER_LEVEL_MCP_JSON_PATH.exists():
+        return False
+    try:
+        existing = json.loads(USER_LEVEL_MCP_JSON_PATH.read_text(encoding="utf-8")) or {}
+    except (json.JSONDecodeError, OSError):
+        return False
+    entry = existing.get("mcpServers", {}).get(SERVER_NAME)
+    if entry is None:
+        return False
+    return entry.get("headers", {}).get("X-API-Key") != _EXPECTED_HEADER_VALUE
+
+
+def _warn_about_stale_user_level_entry() -> None:
+    print()
+    print(f"WARNING: Cursor's own global mcp.json already has a '{SERVER_NAME}' entry without")
+    print(f"the gated-access header ({USER_LEVEL_MCP_JSON_PATH}).")
+    print("This will silently block the one-time install link below - Cursor's own dialog")
+    print('just says "already in your mcp.json, so it was not replaced", with no other error.')
+    print("This launcher will not edit that file for you. To fix it yourself, open it and")
+    print(f"either delete the '{SERVER_NAME}' entry entirely, or add this under its \"headers\":")
+    print(f'  "X-API-Key": "{_EXPECTED_HEADER_VALUE}"')
+
+
 def _is_process_running(image_name: str) -> bool:
     try:
         result = subprocess.run(
@@ -120,6 +164,9 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     ensure_mcp_json(dry_run=dry_run)
 
     deeplink = _build_deeplink()
+    stale_user_level_entry = _user_level_entry_missing_header()
+    if stale_user_level_entry:
+        _warn_about_stale_user_level_entry()
 
     if dry_run:
         print("\n[dry-run] would open an isolated workspace in Cursor (not this project's folder):")
@@ -147,7 +194,12 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     webbrowser.open(deeplink)
 
     print()
-    print(f"Cursor should now show a one-time approval prompt for '{SERVER_NAME}' - approve it.")
+    if stale_user_level_entry:
+        print(f"If Cursor says '{SERVER_NAME}' is already in your mcp.json and was not replaced,")
+        print(f"that's the stale global entry flagged above ({USER_LEVEL_MCP_JSON_PATH}) - fix it")
+        print("by hand as described, then try the install link again.")
+    else:
+        print(f"Cursor should now show a one-time approval prompt for '{SERVER_NAME}' - approve it.")
     print("Make sure core_api_mock and mcp_server (HTTP mode) are running before testing a tool call.")
 
 
