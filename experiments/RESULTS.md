@@ -271,6 +271,43 @@ Full per-call and per-repetition data: `experiments/results/e3_latencies.csv`, `
 
 ---
 
+## E4. Scale (RQ3, part 2)
+
+**Question:** How does the performance cost change with the number of tools the server exposes?
+
+Same "close heavy programs first" checkpoint as E3 applied here too (same session; RAM free ~2.1 GB at the start of this experiment, essentially unchanged from E3's end).
+
+**Setup:** `experiments/e4_scale.py`, against the separate copy `../MCP-server-expcopy` (its own venv/editable install, same one used for E1) - `config/settings.json` was regenerated for each tool count from the copy's own pristine 5-tool version (commit `8c7c3a1`, before E1 touched it), with `10/50/100 − 5` simple dummy tools appended (no parameters, all pointing at `core_api_mock`'s already-existing `/` root endpoint - no new backend endpoint needed). For each of N ∈ {5, 10, 50, 100}: 30 repetitions, each starting fresh `core_api_mock` + `mcp_server` (streamable-http) subprocesses, measuring startup time (subprocess spawn → first successful `list_tools()`), a second steady-state `list_tools()` call's time, and the exact byte size of `ListToolsResult.model_dump_json()`.
+
+### Result (30 repetitions per N)
+
+| N (tools) | Startup median (ms) | Startup p95 (ms) | Startup stdev (ms) | `list_tools()` median (ms) | `list_tools()` p95 (ms) | Tool list size (bytes) |
+|---|---|---|---|---|---|---|
+| 5 (current server) | 1728.8 | 1766.5 | 79.7 | 4.74 | 6.70 | 2,302 |
+| 10 | 1720.8 | 1772.6 | 35.2 | 4.58 | 5.43 | 3,797 |
+| 50 | 1721.5 | 1751.3 | 17.9 | 5.61 | 8.12 | 15,792 |
+| 100 | 1729.1 | 1765.4 | 27.2 | 7.21 | 9.44 | 30,792 |
+
+Full data: `experiments/results/e4_scale.csv` (all 120 rows), `experiments/results/e4_summary.csv`. Chart: `experiments/figures/e4_scale.png`.
+
+![E4 scale](figures/e4_scale.png)
+
+### Interpretation
+
+- **Startup time is flat across N=5 to N=100** (1720.8–1729.1ms median, all within one another's stdev) - registering 20x more tools at startup has **no measurable effect** on how long the server takes to become ready. This is a genuinely useful, somewhat non-obvious finding: `make_tool()`'s per-tool work (building a dynamic `inspect.Signature`, wrapping a closure) is cheap enough that Python interpreter + FastMCP/uvicorn startup completely dominates total startup time at this scale.
+- **Tool list size grows exactly linearly** with N: ~300 bytes/tool consistently across all three gaps measured ((3797−2302)/5=299.0, (15792−3797)/40=299.9, (30792−15792)/50=300.0) - unsurprising for a flat list of similarly-shaped JSON objects, but confirms there's no hidden non-linear growth (e.g. no N² pairwise data) in how the tool list is built or serialized.
+- **`list_tools()` time grows sub-linearly but is not flat**: 20x more tools (5→100) costs only ~1.5x more median time (4.74ms→7.21ms). This is a real, if modest, cost that *does* scale with N, unlike startup time - consistent with the extra cost being per-tool JSON serialization work on an already-open connection, not a fixed round-trip cost.
+- Combined with E3's finding that `McpClient.call_tool()` always issues an extra `list_tools()` call: at N=100 that overhead (≈7.2ms) is roughly 1.5x what it was at N=5 (≈4.7ms) - a caller using the convenience wrapper pays a growing (if still small in absolute terms) tax as the tool count grows, on top of the fixed doubling-type overhead already measured in E3.
+
+### Limitations
+
+- Same hardware/load caveat as E3 (this is a loaded, low-power machine; absolute milliseconds are not representative, relative trends are the result).
+- Dummy tools are maximally simple (no parameters, one shared endpoint) - a real server with 100 *distinct*, parameterized tools might see different `make_tool()` costs (more `inspect.Signature` construction work per tool) or different backend-side costs (100 different endpoints) than this experiment's simplified stand-in.
+- N=100 is the largest size tested, per instruction; whether the observed trends (flat startup, sub-linear `list_tools()`, linear size) continue at, say, N=1000 was not tested and should not be assumed.
+- Only streamable-http was used for this experiment (not stdio) - chosen for a consistent "connect once, measure startup, then measure a second call" pattern; E3 already found stdio and streamable-http have different absolute costs, so stdio's scale-sensitivity was not independently verified.
+
+---
+
 ## Answers to the research questions (short form)
 
 *(Filled in as each experiment completes — see each RQ's linked experiment(s) for the full data and reasoning.)*
