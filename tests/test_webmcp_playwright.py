@@ -18,9 +18,10 @@ Playwright-downloaded one (channel="chrome" + no `playwright install`
 ever run - confirmed by hand that C:\\Users\\<user>\\AppData\\Local\\
 ms-playwright does not exist on this machine).
 
-Chrome version and the exact flags used are recorded to
-experiments/webmcp/results/chrome_launch_log.txt on every run (not just
-printed) - see experiments/webmcp/chrome_launch.py.
+Chrome version and the exact flags used are recorded (not just printed)
+on every run - to a file under pytest's own tmp_path, not the tracked
+experiments/webmcp/results/ folder, so routine test runs never leave the
+working tree dirty. See experiments/webmcp/chrome_launch.py's docstring.
 """
 
 from __future__ import annotations
@@ -56,7 +57,7 @@ def _start_fixture_server() -> tuple[http.server.ThreadingHTTPServer, int]:
     return server, port
 
 
-def test_register_and_call_one_webmcp_tool():
+def test_register_and_call_one_webmcp_tool(tmp_path):
     server, port = _start_fixture_server()
     try:
         with tempfile.TemporaryDirectory(prefix="webmcp-chrome-profile-") as temp_profile_dir:
@@ -68,7 +69,10 @@ def test_register_and_call_one_webmcp_tool():
                     args=WEBMCP_FEATURE_ARGS,
                 )
                 try:
-                    log_line = record_chrome_launch(context, headless=True, run_label="step1_echo_tool")
+                    log_line = record_chrome_launch(
+                        context, headless=True, run_label="step1_echo_tool",
+                        log_path=tmp_path / "chrome_launch_log.txt",
+                    )
                     print(f"\n[webmcp] {log_line}")
 
                     page = context.new_page()

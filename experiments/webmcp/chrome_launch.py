@@ -23,6 +23,16 @@ elsewhere:
 
 Never uses the user's personal Chrome profile - every launch takes an
 explicit, caller-provided temporary user_data_dir.
+
+Logging destination is always explicit (`log_path`), never a hardcoded
+default pointing at the tracked experiments/webmcp/results/ folder - a
+hardcoded path there would get a new line appended every time the
+ordinary pytest suite runs, leaving the working tree permanently dirty.
+Routine test runs (tests/test_webmcp_playwright.py) pass a path under
+pytest's own tmp_path (deleted after the test, never committed). Only the
+step-4 comparison experiments, run deliberately and infrequently, pass the
+real experiments/webmcp/results/chrome_launch_log.txt path so that record
+is actually kept alongside the results it describes.
 """
 
 from __future__ import annotations
@@ -33,14 +43,15 @@ from pathlib import Path
 WEBMCP_FEATURE_ARGS: list[str] = ["--enable-features=WebMCP"]
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
-CHROME_LOG_PATH = RESULTS_DIR / "chrome_launch_log.txt"
 
 
-def record_chrome_launch(context_or_browser, *, headless: bool, run_label: str) -> str:
+def record_chrome_launch(context_or_browser, *, headless: bool, run_label: str, log_path: Path) -> str:
     """Appends one line recording the exact Chrome version and flags used
-    for this run to experiments/webmcp/results/chrome_launch_log.txt -
-    "record the exact Chrome version and flags in every run", literally.
-    Returns the line written, so callers can also print/assert on it."""
+    for this run to `log_path` - "record the exact Chrome version and
+    flags in every run", literally. Returns the line written, so callers
+    can also print/assert on it. `log_path` is required and must be
+    supplied explicitly by the caller (see module docstring for which
+    path a routine test vs. a real experiment should use)."""
     browser = getattr(context_or_browser, "browser", None) or context_or_browser
     version = browser.version
     timestamp = datetime.datetime.now().isoformat(timespec="seconds")
@@ -48,7 +59,7 @@ def record_chrome_launch(context_or_browser, *, headless: bool, run_label: str) 
         f"{timestamp}\trun={run_label}\tchrome_version={version}\t"
         f"headless={headless}\targs={WEBMCP_FEATURE_ARGS}"
     )
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    with CHROME_LOG_PATH.open("a", encoding="utf-8") as f:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as f:
         f.write(line + "\n")
     return line
