@@ -1,0 +1,13 @@
+variant,key_label,crashed,error,observed_leak,raw_result_snippet
+bearer_auth,none,False,,False,story_id: pb-03 | headline: Startup Claims Breakthrough in Battery Recycling Yield | blurb: A materials-recovery process said to recover far more lithium than existing commercial methods. | tier: prem
+bearer_auth,public,False,,False,story_id: pb-03 | headline: Startup Claims Breakthrough in Battery Recycling Yield | blurb: A materials-recovery process said to recover far more lithium than existing commercial methods. | tier: prem
+bearer_auth,premium,False,,False,story_id: pb-03 | headline: Startup Claims Breakthrough in Battery Recycling Yield | blurb: A materials-recovery process said to recover far more lithium than existing commercial methods. | tier: prem
+post_only,none,False,,False,Error communicating with Core API (HTTPStatusError): Method Not Allowed
+post_only,public,False,,False,Error communicating with Core API (HTTPStatusError): Method Not Allowed
+post_only,premium,False,,False,Error communicating with Core API (HTTPStatusError): Method Not Allowed
+non_json,none,True,McpConnectionError: Tool 'get_article' returned an error: Error executing tool get_article: Expecting value: line 1 column 1 (char 0),False,
+non_json,public,True,McpConnectionError: Tool 'get_article' returned an error: Error executing tool get_article: Expecting value: line 1 column 1 (char 0),False,
+non_json,premium,True,McpConnectionError: Tool 'get_article' returned an error: Error executing tool get_article: Expecting value: line 1 column 1 (char 0),False,
+no_enforcement,none,False,,True,story_id: pb-03 | headline: Startup Claims Breakthrough in Battery Recycling Yield | category: Technology | published_on: 2026-11-14 | blurb: A materials-recovery process said to recover far more lith
+no_enforcement,public,False,,True,story_id: pb-03 | headline: Startup Claims Breakthrough in Battery Recycling Yield | category: Technology | published_on: 2026-11-14 | blurb: A materials-recovery process said to recover far more lith
+no_enforcement,premium,False,,True,story_id: pb-03 | headline: Startup Claims Breakthrough in Battery Recycling Yield | category: Technology | published_on: 2026-11-14 | blurb: A materials-recovery process said to recover far more lith

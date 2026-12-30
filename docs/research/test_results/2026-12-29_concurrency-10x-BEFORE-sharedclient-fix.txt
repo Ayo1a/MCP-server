@@ -1,0 +1,262 @@
+=== BEFORE-fix: 10 runs of test_two_connections_with_different_keys_never_cross_over ===
+--- run 1 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over FAILED [100%]
+
+================================== FAILURES ===================================
+__________ test_two_connections_with_different_keys_never_cross_over __________
+
+live_servers = None
+
+    def test_two_connections_with_different_keys_never_cross_over(live_servers):
+        """Two McpClient connections, one per demo key, each firing many
+        parallel calls at the same time - the direct test that one connection's
+        key can never be used to answer another connection's request."""
+    
+        async def many_calls(api_key: str, n: int = 20) -> list[str]:
+            async with McpClient.http(MCP_SERVER_URL, api_key=api_key) as client:
+                return await asyncio.gather(
+                    *(client.call_tool("get_article", id=SUBSCRIBER_ARTICLE_ID) for _ in range(n))
+                )
+    
+        async def run():
+            return await asyncio.gather(many_calls(FREE_KEY), many_calls(SUBSCRIBER_KEY))
+    
+        free_results, subscriber_results = asyncio.run(run())
+    
+        assert len(free_results) == 20
+        assert len(subscriber_results) == 20
+        for result in free_results:
+>           assert "subscription required" in result
+E           AssertionError: assert 'subscription required' in 'Error communicating with Core API (ConnectTimeout): (no further detail)'
+
+tests\test_mcp_client_gating_e2e.py:229: AssertionError
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+======================= 1 failed, 2 warnings in 41.99s ========================
+run 1: FAIL
+--- run 2 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 2 warnings in 30.68s ========================
+run 2: PASS
+--- run 3 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 2 warnings in 31.34s ========================
+run 3: PASS
+--- run 4 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over FAILED [100%]
+
+================================== FAILURES ===================================
+__________ test_two_connections_with_different_keys_never_cross_over __________
+
+live_servers = None
+
+    def test_two_connections_with_different_keys_never_cross_over(live_servers):
+        """Two McpClient connections, one per demo key, each firing many
+        parallel calls at the same time - the direct test that one connection's
+        key can never be used to answer another connection's request."""
+    
+        async def many_calls(api_key: str, n: int = 20) -> list[str]:
+            async with McpClient.http(MCP_SERVER_URL, api_key=api_key) as client:
+                return await asyncio.gather(
+                    *(client.call_tool("get_article", id=SUBSCRIBER_ARTICLE_ID) for _ in range(n))
+                )
+    
+        async def run():
+            return await asyncio.gather(many_calls(FREE_KEY), many_calls(SUBSCRIBER_KEY))
+    
+        free_results, subscriber_results = asyncio.run(run())
+    
+        assert len(free_results) == 20
+        assert len(subscriber_results) == 20
+        for result in free_results:
+>           assert "subscription required" in result
+E           AssertionError: assert 'subscription required' in 'Error communicating with Core API (ConnectTimeout): (no further detail)'
+
+tests\test_mcp_client_gating_e2e.py:229: AssertionError
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+======================= 1 failed, 2 warnings in 38.18s ========================
+run 4: FAIL
+--- run 5 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 2 warnings in 24.79s ========================
+run 5: PASS
+--- run 6 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 2 warnings in 28.26s ========================
+run 6: PASS
+--- run 7 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 2 warnings in 22.16s ========================
+run 7: PASS
+--- run 8 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 2 warnings in 26.25s ========================
+run 8: PASS
+--- run 9 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 2 warnings in 21.71s ========================
+run 9: PASS
+--- run 10 ---
+============================= test session starts =============================
+platform win32 -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\User\Documents\final_project\MCP-server\venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\User\Documents\final_project\MCP-server
+configfile: pyproject.toml
+plugins: anyio-4.16.0, langsmith-0.18.3, platformdirs-4.16.0
+collecting ... collected 1 item
+
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over PASSED [100%]
+
+============================== warnings summary ===============================
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+tests/test_mcp_client_gating_e2e.py::test_two_connections_with_different_keys_never_cross_over
+  C:\Users\User\AppData\Local\Programs\Python\Python312\Lib\contextlib.py:105: DeprecationWarning: Use `streamable_http_client` instead.
+    self.gen = func(*args, **kwds)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 1 passed, 2 warnings in 26.33s ========================
+run 10: PASS
+=== SUMMARY (BEFORE-fix): 8 passed, 2 failed out of 10 ===

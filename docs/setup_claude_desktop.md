@@ -58,7 +58,7 @@ This project's `manifest.json` lives at the **project root** (so `${__dirname}` 
     "type": "python",
     "entry_point": "src/mcp_server/main.py",
     "mcp_config": {
-      "command": "C:\\Users\\User\\Documents\\ליה\\final_project\\MCP-server\\venv\\Scripts\\python.exe",
+      "command": "C:\\Users\\User\\Documents\\final_project\\MCP-server\\venv\\Scripts\\python.exe",
       "args": ["${__dirname}/src/mcp_server/main.py"]
     }
   }

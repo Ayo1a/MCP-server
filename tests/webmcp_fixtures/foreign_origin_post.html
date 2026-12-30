@@ -1,0 +1,20 @@
+<!--
+Used by tests/test_webmcp_tools_browser.py to exercise a real cross-origin
+POST to webmcp_site's /api/tools/call: this page is served from a
+different local port than the site, so a plain full-page form submission
+(no CORS preflight involved - this is a top-level navigation, not fetch)
+carries a real `Origin` header naming THIS page's own origin, which is
+foreign relative to the site.
+-->
+<!doctype html>
+<html>
+<body>
+<form id="f" method="POST" action="about:blank"></form>
+<script>
+  var port = new URLSearchParams(location.search).get("port");
+  var form = document.getElementById("f");
+  form.action = "http://127.0.0.1:" + port + "/api/tools/call";
+  form.submit();
+</script>
+</body>
+</html>

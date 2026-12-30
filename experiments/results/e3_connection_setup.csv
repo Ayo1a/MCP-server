@@ -1,0 +1,16 @@
+repetition,condition,setup_time_ms
+1,mcp_http_with_listtools,818.9845
+1,mcp_stdio_with_listtools,1245.9783
+1,mcp_stdio_without_listtools,1258.9237
+1,mcp_http_without_listtools,653.1136
+1,http_direct,315.2949
+2,mcp_http_with_listtools,639.9585
+2,mcp_stdio_without_listtools,1181.1455
+2,http_direct,314.0341
+2,mcp_http_without_listtools,621.9492
+2,mcp_stdio_with_listtools,1159.4769
+3,mcp_http_with_listtools,635.5620
+3,mcp_stdio_with_listtools,1209.0023
+3,mcp_stdio_without_listtools,1189.0362
+3,http_direct,321.4607
+3,mcp_http_without_listtools,628.2634

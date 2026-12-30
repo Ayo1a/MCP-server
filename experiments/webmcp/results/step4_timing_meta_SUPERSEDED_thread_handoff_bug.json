@@ -1,0 +1,8 @@
+{
+  "n_warmup": 50,
+  "n_measured": 500,
+  "n_repeats": 3,
+  "performance_now_resolution_ms": 0.09999996423721313,
+  "note": "direct and mcp are timed in Python (time.perf_counter()); webmcp and the diagnostic fetch are timed in Chrome (performance.now()) - different language runtimes and clocks. A small cross-path difference must not be attributed to protocol overhead alone. No outliers were dropped; every raw sample and every error is in the CSV.",
+  "SUPERSEDED": "This run's 'mcp' column is biased. _time_mcp() took its t0 timestamp in the CALLING thread, before handing the coroutine to AsyncRunner's background event-loop thread via run_coroutine_threadsafe(...).result() - so the measured interval included the cross-thread scheduling/wake-up overhead of that handoff, not just MCP's actual call_tool() time. Fixed in the superseding run by moving BOTH timestamps inside the coroutine itself, on the event-loop thread, so only the actual await is measured. This file is kept, unmodified, as the original (biased) measurement - see step4_timing_raw.csv / step4_timing_meta.json for the corrected run."
+}

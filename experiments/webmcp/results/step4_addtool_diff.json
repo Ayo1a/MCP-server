@@ -1,0 +1,34 @@
+{
+  "method": "real git diff --stat on a temporary git-tracked copy (matches E1's own measurement method)",
+  "git_diff_stat_raw": "config/settings.json           | 5 +++++\n webmcp_site/exposed_tools.json | 3 ++-\n 2 files changed, 7 insertions(+), 1 deletion(-)",
+  "settings_json": {
+    "insertions": 5,
+    "deletions": 0
+  },
+  "exposed_tools_json": {
+    "insertions": 2,
+    "deletions": 1
+  },
+  "mcp_channel": {
+    "files_changed": 1,
+    "files": [
+      "config/settings.json"
+    ],
+    "insertions": 5,
+    "deletions": 0,
+    "code_files_changed": 0,
+    "note": "mcp_server/main.py registers tools from a for-loop over settings.json - no code change."
+  },
+  "webmcp_channel": {
+    "files_changed": 2,
+    "files": [
+      "config/settings.json",
+      "src/webmcp_site/exposed_tools.json"
+    ],
+    "insertions": 7,
+    "deletions": 1,
+    "code_files_changed": 0,
+    "note": "Same settings.json change (5 insertions, 0 deletions) PLUS exposed_tools.json (2 insertion(s), 1 deletion(s): one new line for the name, one existing line changed to add a comma) to actually expose it to the page - webmcp_site/main.py's tool-publishing logic is also config-driven, no code change."
+  },
+  "note": "settings.json is shared infrastructure read by both channels - its cost is common, not MCP-specific; WebMCP's unique additional cost is exposed_tools.json alone."
+}

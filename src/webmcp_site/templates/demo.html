@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}WebMCP live demo{% endblock %}
+{% block content %}
+<style>
+  .demo-box { max-width: 640px; border: 1px solid #ccc; border-radius: 6px; padding: 1em 1.25em; margin-top: 1em; }
+  .demo-status { font-size: 0.95em; color: #333; margin-bottom: 1em; }
+  .demo-status strong { color: #000; }
+  .demo-disclaimer { background: #eef6ff; border: 1px solid #b6d4f5; border-radius: 4px; padding: 0.6em 0.9em; margin-bottom: 1em; font-size: 0.95em; }
+  .demo-row { margin-bottom: 1em; }
+  .demo-row label { display: block; font-weight: bold; margin-bottom: 0.25em; }
+  #demo-result { white-space: pre-wrap; background: #f7f7f7; border: 1px solid #ddd; border-radius: 4px; padding: 0.75em; min-height: 2.5em; font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; }
+  #demo-unavailable { display: none; background: #fff0f0; border: 1px solid #e0a0a0; border-radius: 4px; padding: 0.9em 1.1em; }
+  #demo-available-area { display: none; }
+  button#demo-call-button { font-size: 1em; padding: 0.4em 1em; cursor: pointer; }
+</style>
+
+<h1>WebMCP live demo</h1>
+
+<div class="demo-box">
+  <p class="demo-status">
+    Current login: <strong>{% if session %}{{ session.tier }}{% else %}not logged in (free tier){% endif %}</strong>
+    - use the buttons at the top of the page to switch.
+  </p>
+
+  <div id="demo-unavailable">
+    <p><strong>WebMCP is not available in this browser.</strong></p>
+    <p>This page needs Chrome launched with the experimental flag <code>--enable-features=WebMCP</code>
+       (document.modelContext is a draft browser API, not yet enabled by default). Without it, every other
+       part of this site still works normally - only this specific demo needs the flag.</p>
+  </div>
+
+  <div id="demo-available-area">
+    <div class="demo-row">
+      <label>Tools registered on this page (via <code>document.modelContext</code>):</label>
+      <span id="demo-tool-list">(loading...)</span>
+    </div>
+
+    <div class="demo-row">
+      <label for="demo-article-select">Article:</label>
+      <select id="demo-article-select">
+        {% for article in articles %}
+        <option value="{{ article.id }}" {% if article.id == default_article_id %}selected{% endif %}>
+          {{ article.title }} ({{ article.access }})
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <p class="demo-disclaimer">
+      This button calls the tool the way a browser agent would, through <code>document.modelContext.executeTool()</code>.
+      No AI agent is involved.
+    </p>
+
+    <div class="demo-row">
+      <button id="demo-call-button" type="button">Call get_article via executeTool()</button>
+    </div>
+
+    <div class="demo-row">
+      <label for="demo-result">Result:</label>
+      <div id="demo-result"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    "use strict";
+
+    function showResultText(text) {
+      // textContent only - never innerHTML - so a result is always
+      // inserted as text, never interpreted as markup.
+      document.getElementById("demo-result").textContent = text;
+    }
+
+    function waitForReady() {
+      return new Promise((resolve) => {
+        const check = () => {
+          if (window.__webmcpReady === true) { resolve(); return; }
+          setTimeout(check, 50);
+        };
+        check();
+      });
+    }
+
+    waitForReady().then(async () => {
+      const available = window.webmcpDemo && window.webmcpDemo.isAvailable();
+      document.getElementById(available ? "demo-available-area" : "demo-unavailable").style.display = "block";
+      if (!available) { return; }
+
+      const names = await window.webmcpDemo.listToolNames();
+      document.getElementById("demo-tool-list").textContent = names.length ? names.join(", ") : "(none registered)";
+
+      document.getElementById("demo-call-button").addEventListener("click", async () => {
+        const articleId = document.getElementById("demo-article-select").value;
+        showResultText("Calling get_article(" + articleId + ")...");
+        try {
+          const result = await window.webmcpDemo.callTool("get_article", { id: articleId });
+          showResultText(JSON.stringify(result, null, 2));
+        } catch (e) {
+          showResultText("Error: " + e.toString());
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

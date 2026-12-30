@@ -1,0 +1,5 @@
+{
+  "free": "demo-free-key-001",
+  "subscriber": "demo-subscriber-key-001",
+  "note": "Intentionally fake, public demo keys for this gated-access demo - safe to commit to git. This is not how a real system should work: a real deployment would never store provider API keys in this repository at all. Validation and the real keys would live only on the data provider's own side (here, that role is played by core_api_mock), never in a file any client config references."
+}

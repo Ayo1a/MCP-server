@@ -1,0 +1,5 @@
+variant,step,files_changed,lines_changed,python_code_touched,commit,project_copy
+config_driven,shared_backend_endpoint (not part of the contrast - identical in both variants),1,14,True,5e36a69,MCP-server-expcopy
+config_driven,add_tool_measured_step,1,5,False,41680e7,MCP-server-expcopy
+hand_written,shared_backend_endpoint (not part of the contrast - identical in both variants),1,14,True,cc7ba5d,MCP-server-e1b
+hand_written,add_tool_measured_step,1,12,True,3f61746,MCP-server-e1b

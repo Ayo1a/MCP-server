@@ -15,6 +15,32 @@
       "name": "check_core_api_health",
       "description": "Checks whether the internal Core API backend is running and reachable.",
       "endpoint_url": "http://127.0.0.1:8000/"
+    },
+    {
+      "name": "search_articles",
+      "description": "Searches newspaper articles by keyword, matching title, summary, and section only (never the article body). Returns a teaser for every match - never the full text. Leave the keyword empty to list all articles.",
+      "endpoint_url": "http://127.0.0.1:8000/api/v1/articles/search",
+      "parameters": [
+        {
+          "name": "q",
+          "type": "string",
+          "description": "Keyword to search for in article titles, summaries, and sections.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "get_article",
+      "description": "Fetches one newspaper article by id. Returns the full article if it is free, or if the caller has a subscriber key. Otherwise returns only the title, summary, and a message that a subscription is required. The response always includes caller_tier (\"free\" or \"subscriber\") and key_status (\"none\", \"unknown\", or \"valid\") describing the key actually in effect for this connection - these only ever come from this connection's own key; passing any other argument has no effect on them.",
+      "endpoint_url": "http://127.0.0.1:8000/api/v1/articles/{id}",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "The article's id, e.g. as returned by search_articles.",
+          "required": true
+        }
+      ]
     }
   ]
 }

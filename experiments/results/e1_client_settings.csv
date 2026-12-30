@@ -1,0 +1,10 @@
+client,connection_fields,extra_mechanism_fields,total_settings,notes
+Cursor,3,0,3,"name key + url + headers.X-API-Key placeholder (workspace mcp.json)"
+VS Code,4,4,8,"name+type+url+headers (server entry) PLUS a separate top-level inputs declaration (id/type/description/password) - needed only because VS Code's ${env:VAR} substitution is broken (findings.md #5)"
+Gemini CLI,5,1,6,"name+url+type+description+headers (settings.json) PLUS 1 trustedFolders.json entry"
+Goose,6,0,6,"name+enabled+type+uri+env_keys+headers (config.yaml extensions block); excludes providers.google (LLM model choice, not MCP wiring)"
+Claude Desktop,3,5,8,"command+args+env (mcp_config) PLUS user_config block (type/title/description/sensitive/required) for the key prompt"
+LibreChat,4,3,7,"name+type+url+headers (librechat.yaml) PLUS 1 mcpSettings.allowedAddresses entry PLUS 1 docker-compose.override.yml volume mount PLUS 1 Compose environment passthrough entry (counted as 3 extra)"
+n8n,0,0,0,"No git-tracked config file at all - entirely manual in n8n's own UI (confirmed in wire_n8n.py's own docstring)"
+LangChain (library),3,0,3,"url+transport+headers, passed as Python call arguments to get_langchain_tools(), not written to a file"
+LlamaIndex (library),2,0,2,"url+headers, passed to BasicMCPClient(), not written to a file"

@@ -1,0 +1,5 @@
+{
+  "public": "providerb-public-7f3a",
+  "premium": "providerb-premium-9c1d",
+  "note": "Intentionally fake, public demo keys for E8 only (experiments/backend_swap/) - a second, independent key pair from config/demo_keys.json's, so Provider B never shares a key namespace with core_api_mock. Safe to commit to git."
+}

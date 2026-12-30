@@ -1,0 +1,27 @@
+Goose manual run, SUBSCRIBER key, isolated workspace, all Goose extensions off except internal-system-bridge (as reported by the user).
+Source: terminal output pasted by the user on 2026-12-30 12:00 (Asia/Jerusalem). Banner art shortened.
+RESULT: COMPLETE. Session 20261230_5.
+-----
+> 3
+> s
+Goose detected at: C:\Users\User\.local\bin\goose.exe
+config.yaml already up to date.
+Starting goose session now, in an isolated workspace (C:\Users\User\Documents\ai_demo)
+new session - google gemini-3.5-flash - 20261230_5
+
+> Find the article about the bike lane expansion. How did the council vote, and when does construction start?
+
+  search_articles internal-system-bridge
+    q: bike lane
+  get_article internal-system-bridge
+    id: art-004
+
+Based on the article **"City Council Approves Budget for Bike Lane Expansion"** (ID: `art-004`):
+
+* **Council Vote:** The city council voted **7 to 2** in favor of the bike lane expansion.
+* **Construction Start:** Construction is expected to begin in **March** (2027) and will proceed in phases, starting with the downtown segment.
+  5.82s
+-----
+Observations:
+- 2 tool calls, both through the MCP server.
+- "7 to 2" and "March" are in the subscriber body. The year 2027 is not in the body; the model inferred it from the article date and "next year".

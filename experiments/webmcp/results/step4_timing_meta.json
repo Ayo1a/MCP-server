@@ -1,0 +1,12 @@
+{
+  "n_warmup": 50,
+  "n_measured": 500,
+  "n_repeats": 3,
+  "performance_now_resolution_ms": 0.09999996423721313,
+  "webmcp_median_ms": 4.900000035762787,
+  "webmcp_stdev_ms": 1.0351865046217863,
+  "webmcp_diagnostic_median_ms": 5.300000011920929,
+  "webmcp_diagnostic_stdev_ms": 0.6550714931714801,
+  "webmcp_minus_diagnostic_ms": -0.3999999761581421,
+  "note": "direct and mcp are timed in Python (time.perf_counter()); webmcp and the diagnostic fetch are timed in Chrome (performance.now()) - different language runtimes and JS/Python engines. Do NOT read the mcp-vs-webmcp comparison as 'the WebMCP protocol is faster/slower than MCP': that would be comparing Python's call stack against Chrome's, not comparing the two protocols on equal footing. The only same-runtime comparison here is webmcp vs. its own diagnostic (both timed in Chrome, both performance.now()) - that isolates executeTool()'s own added cost over a plain fetch: executeTool() measured -0.40 ms relative to the diagnostic fetch (4.90 ms vs. 5.30 ms median). A layer cannot take negative time, so a negative or near-zero value here is NOT a real speedup - it is noise. The within-path spread (stdev 1.04 ms for webmcp, 0.66 ms for the diagnostic fetch) should be compared against that difference before treating it as a meaningful cost estimate: if the spread is as large as or larger than the difference, run-to-run variation exceeds executeTool()'s own cost and no reliable estimate of that cost can be extracted from this measurement. No outliers were dropped; every raw sample and every error is in the CSV."
+}

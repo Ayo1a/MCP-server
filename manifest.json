@@ -10,10 +10,22 @@
     "type": "python",
     "entry_point": "src/mcp_server/main.py",
     "mcp_config": {
-      "command": "C:\\Users\\User\\Documents\\ליה\\final_project\\MCP-server\\venv\\Scripts\\python.exe",
+      "command": "C:\\Users\\User\\Documents\\final_project\\MCP-server\\venv\\Scripts\\python.exe",
       "args": [
         "${__dirname}/src/mcp_server/main.py"
-      ]
+      ],
+      "env": {
+        "MCP_API_KEY": "${user_config.demo_api_key}"
+      }
+    }
+  },
+  "user_config": {
+    "demo_api_key": {
+      "type": "string",
+      "title": "Gated-access demo key",
+      "description": "Paste the free or subscriber demo key (see config/demo_keys.json). Leave blank for the free tier.",
+      "sensitive": true,
+      "required": false
     }
   }
 }

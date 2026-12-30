@@ -1,0 +1,7 @@
+provider,operation,items_compared,field_mismatches
+reference_core_api_mock,search,30,0
+reference_core_api_mock,get_open,1,0
+reference_core_api_mock,get_closed_with_premium_key,1,0
+provider_b_compatible,search,5,0
+provider_b_compatible,get_open,1,0
+provider_b_compatible,get_closed_with_premium_key,1,0
