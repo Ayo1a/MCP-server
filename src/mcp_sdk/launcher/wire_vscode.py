@@ -3,11 +3,11 @@ VS Code (GitHub Copilot, Agent Mode) connection to this project's MCP
 server, over streamable-http.
 
 Different shape from Cursor's wire_cursor.py: VS Code has no CLI deeplink to
-trigger an install, so this project's own .vscode/mcp.json is the actual
-connection mechanism, not a one-time action VS Code performs on launch.
-This module's job is keeping that file correct and idempotent, then opening
-the project in VS Code so Copilot Chat picks it up - there's no "approve a
-deeplink" step the way Cursor has.
+trigger an install, so a workspace .vscode/mcp.json (see WORKSPACE_DIR
+below) is the actual connection mechanism, not a one-time action VS Code
+performs on launch. This module's job is keeping that file correct and
+idempotent, then opening the workspace in VS Code so Copilot Chat picks it
+up - there's no "approve a deeplink" step the way Cursor has.
 
 VS Code's config shape is a known trap, called out in docs/setup_vscode.md:
 the top-level key is `servers`, not `mcpServers` like every other client
@@ -25,6 +25,14 @@ prompt the first time it connects (the launcher prints the exact value to
 use, so there's nothing to remember). Switching keys later requires
 clearing VS Code's cached input value for this id - that's a VS Code-side
 action with no scriptable file-based override by design.
+
+Opens WORKSPACE_DIR (an empty folder outside this project), not this
+project's own folder - VS Code's Copilot Agent Mode is a general-purpose
+coding agent with its own shell/file tools, and a real run found Goose
+using exactly that kind of tool to read gated data straight off disk when
+opened inside this project (see docs/research/findings.md #8). This is a
+mitigation, not a security boundary - see workspace.py's docstring for
+what it doesn't cover.
 """
 
 from __future__ import annotations
@@ -32,12 +40,11 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from pathlib import Path
 
 from mcp_sdk.launcher.detect import detect_vscode
+from mcp_sdk.launcher.workspace import WORKSPACE_DIR
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-MCP_JSON_PATH = PROJECT_ROOT / ".vscode" / "mcp.json"
+MCP_JSON_PATH = WORKSPACE_DIR / ".vscode" / "mcp.json"
 SERVER_NAME = "internal-system-bridge"
 MCP_SERVER_URL = "http://127.0.0.1:9000/mcp"
 INPUT_ID = "mcpApiKey"
@@ -112,12 +119,14 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     ensure_mcp_json(dry_run=dry_run)
 
     if dry_run:
-        print("[dry-run] would open this project in VS Code:")
-        print(f"  code {PROJECT_ROOT}")
+        print("[dry-run] would open an isolated workspace in VS Code (not this project's folder):")
+        print(f"  code {WORKSPACE_DIR}")
         return
 
-    print(f"\nOpening this project in VS Code ({PROJECT_ROOT})...")
-    subprocess.run(["code", str(PROJECT_ROOT)], shell=True)
+    WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"\nOpening an isolated workspace in VS Code ({WORKSPACE_DIR}) - not this project's folder,")
+    print("so Copilot's own shell/file tools can't read this project's mock data off disk.")
+    subprocess.run(["code", str(WORKSPACE_DIR)], shell=True)
 
     print()
     print("In VS Code:")

@@ -32,6 +32,15 @@ are required together for Goose to actually expand the placeholder from
 its environment. Like the Gemini key above, the chosen demo key is only
 ever placed into the one `goose session` subprocess's environment, never
 written into config.yaml itself.
+
+`goose session` is started with its working directory set to WORKSPACE_DIR
+(an empty folder outside this project), not this project's own folder -
+Goose is a general-purpose agent with its own shell/file tools, and a real
+run on 2026-12-30 found it using exactly that kind of tool to read gated
+data straight off disk (`type src\\core_api_mock\\articles.json`) when
+started inside this project with the free key (see
+docs/research/findings.md #8). This is a mitigation, not a security
+boundary - see workspace.py's docstring for what it doesn't cover.
 """
 
 from __future__ import annotations
@@ -45,6 +54,7 @@ import yaml
 
 from mcp_sdk.auth import resolve_api_key
 from mcp_sdk.launcher.detect import detect_goose
+from mcp_sdk.launcher.workspace import WORKSPACE_DIR
 
 MCP_SERVER_URL = "http://127.0.0.1:9000/mcp"
 EXTENSION_NAME = "internal-system-bridge"
@@ -127,8 +137,8 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
         print("(mcp_sdk.auth); never written to a file")
         if api_key:
             print(f"[dry-run] would also set {DEMO_API_KEY_ENV_VAR} (gated-access demo key) for that subprocess")
-        print(f"[dry-run] would run: {detection.detail} session   (with these env vars set only")
-        print("for that subprocess's environment)")
+        print(f"[dry-run] would run: {detection.detail} session   (cwd={WORKSPACE_DIR}, with these env vars set")
+        print("only for that subprocess's environment)")
         return
 
     google_api_key = resolve_api_key(
@@ -136,13 +146,16 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
         prompt="Paste your Gemini API key (hidden, from Google AI Studio): ",
     )
 
+    WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
     print()
-    print("Starting goose session now...")
+    print(f"Starting goose session now, in an isolated workspace ({WORKSPACE_DIR}) -")
+    print("not this project's folder, so Goose's own shell/file tools can't read this")
+    print("project's mock data off disk.")
     print()
     env = {**os.environ, GOOGLE_API_KEY_ENV_VAR: google_api_key}
     if api_key:
         env[DEMO_API_KEY_ENV_VAR] = api_key
-    subprocess.run([detection.detail, "session"], env=env)
+    subprocess.run([detection.detail, "session"], env=env, cwd=WORKSPACE_DIR)
 
 
 if __name__ == "__main__":

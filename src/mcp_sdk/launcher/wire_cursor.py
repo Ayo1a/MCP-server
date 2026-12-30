@@ -13,13 +13,22 @@ manually.
 Header + env-var substitution confirmed against Cursor's own documented
 mcp.json schema: a server entry's "headers" values support "${env:VAR}"
 substitution, resolved from the OS environment - so the literal demo key
-never has to be written into this committed, git-tracked file. The deeplink
-carries the identical "headers" entry in its base64 config blob, so a
-fresh one-click install also gets it, not just a pre-existing mcp.json.
+never has to be written into this file at all (which, since it now lives
+in WORKSPACE_DIR rather than this project, also isn't git-tracked). The
+deeplink carries the identical "headers" entry in its base64 config blob,
+so a fresh one-click install also gets it, not just a pre-existing
+mcp.json.
 
 What this deliberately does NOT do: click the approval prompt Cursor shows
 for the deeplink, or close/restart Cursor itself if it's already open -
 both require the user.
+
+Opens WORKSPACE_DIR (an empty folder outside this project), not this
+project's own folder - Cursor is a general-purpose coding agent with its
+own shell/file tools, and a real run found Goose using exactly that kind
+of tool to read gated data straight off disk when opened inside this
+project (see docs/research/findings.md #8). This is a mitigation, not a
+security boundary - see workspace.py's docstring for what it doesn't cover.
 """
 
 from __future__ import annotations
@@ -30,15 +39,14 @@ import os
 import subprocess
 import sys
 import webbrowser
-from pathlib import Path
 
 from mcp_sdk.launcher.detect import detect_cursor
+from mcp_sdk.launcher.workspace import WORKSPACE_DIR
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SERVER_NAME = "internal-system-bridge"
 MCP_SERVER_URL = "http://127.0.0.1:9000/mcp"
 API_KEY_ENV_VAR = "MCP_API_KEY"
-MCP_JSON_PATH = PROJECT_ROOT / ".cursor" / "mcp.json"
+MCP_JSON_PATH = WORKSPACE_DIR / ".cursor" / "mcp.json"
 
 
 def _server_entry() -> dict:
@@ -55,7 +63,7 @@ def _build_mcp_json(existing: dict) -> dict:
     file; only our own entry is ever (re)written. The header value is
     always the same "${env:MCP_API_KEY}" placeholder regardless of which
     demo key (if any) this particular run uses - only the env var's actual
-    value changes between runs, never this committed file."""
+    value changes between runs, never this file."""
     config = dict(existing)
     servers = dict(config.get("mcpServers", {}))
     servers[SERVER_NAME] = _server_entry()
@@ -114,8 +122,8 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
     deeplink = _build_deeplink()
 
     if dry_run:
-        print("\n[dry-run] would open this project in Cursor:")
-        print(f"  cursor {PROJECT_ROOT}")
+        print("\n[dry-run] would open an isolated workspace in Cursor (not this project's folder):")
+        print(f"  cursor {WORKSPACE_DIR}")
         print("[dry-run] would open the MCP install deeplink:")
         print(f"  {deeplink}")
         if api_key:
@@ -129,9 +137,11 @@ def run(*, dry_run: bool = False, api_key: str | None = None) -> None:
         print("close Cursor completely (not just the window) and re-run this launcher")
         print("for the key to actually take effect, if you need a specific tier.")
 
-    print(f"\nOpening this project in Cursor ({PROJECT_ROOT})...")
+    WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"\nOpening an isolated workspace in Cursor ({WORKSPACE_DIR}) - not this project's folder,")
+    print("so Cursor's own shell/file tools can't read this project's mock data off disk.")
     env = {**os.environ, API_KEY_ENV_VAR: api_key} if api_key else None
-    subprocess.run(["cursor", str(PROJECT_ROOT)], shell=True, env=env)
+    subprocess.run(["cursor", str(WORKSPACE_DIR)], shell=True, env=env)
 
     print("Triggering the MCP server install deeplink...")
     webbrowser.open(deeplink)

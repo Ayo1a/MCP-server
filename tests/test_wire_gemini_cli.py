@@ -12,6 +12,7 @@ from mcp_sdk.launcher.detect import Detection
 def _isolated_path(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "TRUSTED_FOLDERS_PATH", tmp_path / "trustedFolders.json")
     monkeypatch.setattr(w, "SETTINGS_PATH", tmp_path / "settings.json")
+    monkeypatch.setattr(w, "WORKSPACE_DIR", tmp_path / "workspace")
     return tmp_path
 
 
@@ -19,7 +20,7 @@ def test_ensure_trusted_creates_fresh_file():
     changed = w.ensure_trusted(dry_run=False)
     assert changed is True
     trusted = json.loads(w.TRUSTED_FOLDERS_PATH.read_text(encoding="utf-8"))
-    assert trusted[w._normalized_project_path()] == "TRUST_FOLDER"
+    assert trusted[w._normalized_workspace_path()] == "TRUST_FOLDER"
 
 
 def test_ensure_trusted_dry_run_does_not_write():
@@ -43,7 +44,7 @@ def test_ensure_trusted_preserves_other_trusted_folders():
 
     final = json.loads(w.TRUSTED_FOLDERS_PATH.read_text(encoding="utf-8"))
     assert final["c:/some/other/stale/path"] == "TRUST_FOLDER"
-    assert final[w._normalized_project_path()] == "TRUST_FOLDER"
+    assert final[w._normalized_workspace_path()] == "TRUST_FOLDER"
 
 
 def test_ensure_settings_json_creates_fresh_file():
@@ -113,6 +114,40 @@ def test_run_live_injects_key_only_into_subprocess_env(monkeypatch):
     assert args[0] == ["npx", "@google/gemini-cli"]
     assert kwargs["env"][w.GEMINI_API_KEY_ENV_VAR] == "fake-secret-key"
     assert w.GEMINI_API_KEY_ENV_VAR not in w.os.environ
+
+
+def test_run_live_sets_cwd_to_workspace_dir_not_project_root(monkeypatch):
+    """Regression test for the Goose free-key bypass finding
+    (docs/research/findings.md #8): Gemini CLI must never be opened with
+    its working directory inside this project, where its own shell/file
+    tools could read gated mock data straight off disk instead of going
+    through MCP."""
+    monkeypatch.setattr(w, "detect_gemini_cli", lambda: Detection("gemini_cli", True, r"C:\fake\npx.CMD"))
+    monkeypatch.setattr(w, "resolve_api_key", lambda env_var, **kw: "fake-secret-key")
+
+    launch_calls = []
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: launch_calls.append((a, k)))
+
+    w.run(dry_run=False)
+
+    assert launch_calls[0][1]["cwd"] == w.WORKSPACE_DIR
+    assert w.WORKSPACE_DIR.exists()
+    cwd_str = str(launch_calls[0][1]["cwd"])
+    assert "final_project" not in cwd_str
+    assert "MCP-server" not in cwd_str
+
+
+def test_settings_json_never_contains_project_path_or_secrets():
+    """The workspace settings.json must never leak this project's location
+    or its demo-key/article data - only a localhost URL and an env-var
+    placeholder, per the gated-access design's workspace isolation rules."""
+    w.ensure_settings_json(dry_run=False)
+    raw = w.SETTINGS_PATH.read_text(encoding="utf-8")
+    assert "final_project" not in raw
+    assert "MCP-server" not in raw
+    assert "demo-free-key" not in raw
+    assert "demo-subscriber-key" not in raw
+    assert "LEAK-MARKER" not in raw
 
 
 def test_run_live_keeps_gemini_key_and_demo_key_separate(monkeypatch):

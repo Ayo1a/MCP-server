@@ -12,6 +12,7 @@ from mcp_sdk.launcher.detect import Detection
 @pytest.fixture(autouse=True)
 def _isolated_path(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "MCP_JSON_PATH", tmp_path / "mcp.json")
+    monkeypatch.setattr(w, "WORKSPACE_DIR", tmp_path / "workspace")
     return tmp_path
 
 
@@ -109,10 +110,42 @@ def test_run_live_opens_cursor_and_deeplink(monkeypatch):
     w.run(dry_run=False)
 
     assert len(subprocess_calls) == 1
-    assert subprocess_calls[0][0][0] == ["cursor", str(w.PROJECT_ROOT)]
+    assert subprocess_calls[0][0][0] == ["cursor", str(w.WORKSPACE_DIR)]
     assert subprocess_calls[0][1]["env"] is None  # no api_key given -> no env override
     assert len(browser_calls) == 1
     assert browser_calls[0] == w._build_deeplink()
+
+
+def test_run_live_opens_workspace_dir_not_project_root(monkeypatch, tmp_path):
+    """Regression test for the Goose free-key bypass finding
+    (docs/research/findings.md #8): Cursor must never be opened in this
+    project's own folder, where its shell/file tools could read gated mock
+    data straight off disk instead of going through MCP."""
+    monkeypatch.setattr(w, "detect_cursor", lambda: Detection("cursor", True, r"C:\fake\cursor.CMD"))
+
+    subprocess_calls = []
+    monkeypatch.setattr(w.subprocess, "run", _fake_subprocess_run(subprocess_calls))
+    monkeypatch.setattr(w.webbrowser, "open", lambda url: None)
+
+    w.run(dry_run=False)
+
+    opened_path = subprocess_calls[0][0][0][1]
+    assert opened_path == str(w.WORKSPACE_DIR)
+    assert "final_project" not in opened_path
+    assert "MCP-server" not in opened_path
+
+
+def test_mcp_json_never_contains_project_path_or_secrets(tmp_path):
+    """The workspace config file must never leak this project's location or
+    its demo-key/article data - only a localhost URL and an env-var
+    placeholder, per the gated-access design's workspace isolation rules."""
+    w.ensure_mcp_json(dry_run=False)
+    raw = w.MCP_JSON_PATH.read_text(encoding="utf-8")
+    assert "final_project" not in raw
+    assert "MCP-server" not in raw
+    assert "demo-free-key" not in raw
+    assert "demo-subscriber-key" not in raw
+    assert "LEAK-MARKER" not in raw
 
 
 def test_run_live_with_api_key_sets_env_var_only_for_that_subprocess(monkeypatch):

@@ -23,6 +23,7 @@ EXPECTED_INPUT_ENTRY = {
 @pytest.fixture(autouse=True)
 def _isolated_path(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "MCP_JSON_PATH", tmp_path / "mcp.json")
+    monkeypatch.setattr(w, "WORKSPACE_DIR", tmp_path / "workspace")
     return tmp_path
 
 
@@ -98,3 +99,34 @@ def test_run_live_with_no_key_tells_user_to_skip_the_prompt(monkeypatch, capsys)
 
     out = capsys.readouterr().out
     assert "free tier" in out
+
+
+def test_run_live_opens_workspace_dir_not_project_root(monkeypatch):
+    """Regression test for the Goose free-key bypass finding
+    (docs/research/findings.md #8): VS Code must never be opened in this
+    project's own folder, where Copilot's shell/file tools could read gated
+    mock data straight off disk instead of going through MCP."""
+    monkeypatch.setattr(w, "detect_vscode", lambda: Detection("vscode", True, r"C:\fake\code.CMD"))
+
+    calls = []
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: calls.append((a, k)))
+
+    w.run(dry_run=False)
+
+    opened_path = calls[0][0][0][1]
+    assert opened_path == str(w.WORKSPACE_DIR)
+    assert "final_project" not in opened_path
+    assert "MCP-server" not in opened_path
+
+
+def test_mcp_json_never_contains_project_path_or_secrets():
+    """The workspace config file must never leak this project's location or
+    its demo-key/article data - only a localhost URL and an input-id
+    placeholder, per the gated-access design's workspace isolation rules."""
+    w.ensure_mcp_json(dry_run=False)
+    raw = w.MCP_JSON_PATH.read_text(encoding="utf-8")
+    assert "final_project" not in raw
+    assert "MCP-server" not in raw
+    assert "demo-free-key" not in raw
+    assert "demo-subscriber-key" not in raw
+    assert "LEAK-MARKER" not in raw

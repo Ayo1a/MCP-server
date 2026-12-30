@@ -10,6 +10,7 @@ from mcp_sdk.launcher.detect import Detection
 @pytest.fixture(autouse=True)
 def _isolated_path(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "CONFIG_PATH", tmp_path / "config.yaml")
+    monkeypatch.setattr(w, "WORKSPACE_DIR", tmp_path / "workspace")
     return tmp_path
 
 
@@ -34,6 +35,19 @@ def test_ensure_config_dry_run_does_not_write():
 def test_ensure_config_idempotent():
     w.ensure_config(dry_run=False)
     assert w.ensure_config(dry_run=False) is False
+
+
+def test_config_never_contains_project_path_or_secrets():
+    """config.yaml must never leak this project's location or its
+    demo-key/article data - only a localhost URL and an env-var
+    placeholder, per the gated-access design's workspace isolation rules."""
+    w.ensure_config(dry_run=False)
+    raw = w.CONFIG_PATH.read_text(encoding="utf-8")
+    assert "final_project" not in raw
+    assert "MCP-server" not in raw
+    assert "demo-free-key" not in raw
+    assert "demo-subscriber-key" not in raw
+    assert "LEAK-MARKER" not in raw
 
 
 def test_ensure_config_preserves_unrelated_entries():
@@ -89,6 +103,28 @@ def test_run_live_injects_key_only_into_subprocess_env(monkeypatch):
     assert kwargs["env"][w.GOOGLE_API_KEY_ENV_VAR] == "fake-secret-key"
     # Never persisted to the real process environment (no setx replacement either).
     assert w.GOOGLE_API_KEY_ENV_VAR not in w.os.environ
+
+
+def test_run_live_sets_cwd_to_workspace_dir_not_project_root(monkeypatch):
+    """Regression test for the Goose free-key bypass finding
+    (docs/research/findings.md #8): a real manual run showed Goose, started
+    with its working directory inside this project, using its own shell
+    tool to read src/core_api_mock/articles.json straight off disk and
+    answer with subscriber-only facts despite using the free key. `goose
+    session`'s cwd must be WORKSPACE_DIR, never this project's folder."""
+    monkeypatch.setattr(w, "detect_goose", lambda: Detection("goose", True, r"C:\fake\goose.exe"))
+    monkeypatch.setattr(w, "resolve_api_key", lambda env_var, **kw: "fake-secret-key")
+
+    launch_calls = []
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: launch_calls.append((a, k)))
+
+    w.run(dry_run=False)
+
+    assert launch_calls[0][1]["cwd"] == w.WORKSPACE_DIR
+    assert w.WORKSPACE_DIR.exists()
+    cwd_str = str(launch_calls[0][1]["cwd"])
+    assert "final_project" not in cwd_str
+    assert "MCP-server" not in cwd_str
 
 
 def test_run_live_keeps_gemini_key_and_demo_key_separate(monkeypatch):
