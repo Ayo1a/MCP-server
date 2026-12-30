@@ -312,6 +312,11 @@ async def call_tool(request: Request):
         return JSONResponse({"error": "body must be an object with a 'name' field"}, status_code=400)
 
     tool_name = body.get("name")
+    if not isinstance(tool_name, str):
+        # Caught before the set-membership check below: an unhashable
+        # "name" (a list, a dict, ...) would otherwise raise TypeError
+        # there and surface as a 500, not a clear 400.
+        return JSONResponse({"error": "'name' must be a string"}, status_code=400)
     if tool_name not in ALLOWED_TOOL_NAMES:
         # Covers both a name settings.json never defined and one that
         # exists there but is missing from exposed_tools.json - same

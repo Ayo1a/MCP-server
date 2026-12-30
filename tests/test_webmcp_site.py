@@ -32,6 +32,16 @@ SUBSCRIBER_ARTICLE_ID = "art-003"
 SUBSCRIBER_KEY_VALUE = "demo-subscriber-key-001"  # for the "key never appears anywhere" check only
 
 
+def _call_tool(client: httpx.Client, name: object, tool_input: object, *, origin: str | None = BASE_URL):
+    """POSTs to /api/tools/call with a same-origin Origin header by
+    default, so tests that are really about input/name validation (not
+    about the Origin check itself) reach that validation instead of
+    being rejected first. Passing origin=None omits the header entirely -
+    used only by the genuine missing-Origin test below."""
+    headers = {} if origin is None else {"Origin": origin}
+    return client.post("/api/tools/call", json={"name": name, "input": tool_input}, headers=headers)
+
+
 def _port_open(port: int, timeout: float = 0.2) -> bool:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(timeout)
@@ -254,3 +264,63 @@ def test_article_detail_escapes_a_literal_script_tag():
 
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_tool_call_with_non_string_name_gives_clear_400_not_500(live_servers):
+    """A non-string 'name' (here, a list - unhashable) used to reach the
+    `tool_name not in ALLOWED_TOOL_NAMES` set-membership check and raise
+    an uncaught TypeError, surfacing as a 500. It must be rejected with a
+    clear 400 instead, before that check ever runs."""
+    with httpx.Client(base_url=BASE_URL) as client:
+        resp = _call_tool(client, [], {})
+        assert resp.status_code == 400
+        assert "name" in resp.json()["error"]
+
+
+def test_tool_call_with_missing_origin_header_entirely_is_rejected(live_servers):
+    """Distinct from a foreign or a literal 'null' Origin (both covered
+    by real-browser tests in test_webmcp_tools_browser.py): this sends no
+    Origin header at all, which httpx (unlike a real browser) can do."""
+    with httpx.Client(base_url=BASE_URL) as client:
+        resp = _call_tool(client, "search_articles", {}, origin=None)
+        assert resp.status_code == 403
+        assert "missing or foreign Origin" in resp.json()["error"]
+
+
+@pytest.mark.parametrize("smuggled_field", ["api_key", "key", "tier"])
+def test_tool_call_rejects_smuggled_key_or_tier_field_in_input(live_servers, smuggled_field):
+    """get_article's declared input only has 'id' - any of these fields
+    must be rejected as unexpected input, regardless of what a caller
+    might hope they do. The API key the call actually uses always comes
+    from the session, never from the request body."""
+    with httpx.Client(base_url=BASE_URL) as client:
+        resp = _call_tool(
+            client, "get_article", {"id": SUBSCRIBER_ARTICLE_ID, smuggled_field: "demo-subscriber-key-001"},
+        )
+        assert resp.status_code == 400
+        assert smuggled_field in resp.json()["error"]
+
+
+def test_tool_call_missing_required_id_gives_clear_error(live_servers):
+    with httpx.Client(base_url=BASE_URL) as client:
+        resp = _call_tool(client, "get_article", {})
+        assert resp.status_code == 400
+        assert "id" in resp.json()["error"]
+
+
+def test_tool_call_wrong_type_for_id_gives_clear_error(live_servers):
+    with httpx.Client(base_url=BASE_URL) as client:
+        resp = _call_tool(client, "get_article", {"id": 12345})
+        assert resp.status_code == 400
+        assert "id" in resp.json()["error"]
+
+
+def test_tool_call_invalid_json_body_gives_clear_error(live_servers):
+    with httpx.Client(base_url=BASE_URL) as client:
+        resp = client.post(
+            "/api/tools/call",
+            content=b"{not valid json",
+            headers={"Origin": BASE_URL, "Content-Type": "application/json"},
+        )
+        assert resp.status_code == 400
+        assert "invalid JSON" in resp.json()["error"]

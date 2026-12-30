@@ -20,6 +20,7 @@ from __future__ import annotations
 import http.server
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -135,10 +136,21 @@ def live_servers():
 
 
 @pytest.fixture(scope="module")
-def chrome_context(tmp_path_factory):
-    temp_profile_dir = tempfile.mkdtemp(prefix="webmcp-chrome-profile-")
+def playwright_instance():
+    """One shared Playwright driver for the whole module - the sync API
+    does not support two independent `with sync_playwright()` blocks open
+    at once in the same thread (confirmed by hand: the second one raised
+    "using Playwright Sync API inside the asyncio loop"), so both Chrome
+    fixtures below launch their own browser context from this one."""
     with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(
+        yield p
+
+
+@pytest.fixture(scope="module")
+def chrome_context(playwright_instance, tmp_path_factory):
+    temp_profile_dir = tempfile.mkdtemp(prefix="webmcp-chrome-profile-")
+    try:
+        context = playwright_instance.chromium.launch_persistent_context(
             temp_profile_dir, channel="chrome", headless=True, args=WEBMCP_FEATURE_ARGS,
         )
         try:
@@ -150,6 +162,32 @@ def chrome_context(tmp_path_factory):
             yield context
         finally:
             context.close()
+    finally:
+        shutil.rmtree(temp_profile_dir, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def chrome_context_without_webmcp_flag(playwright_instance, tmp_path_factory):
+    """A second, separate Chrome instance launched with NO WebMCP feature
+    flag at all - proves the site degrades gracefully (document.
+    modelContext simply absent) rather than depending on the flag to
+    function as an ordinary site."""
+    temp_profile_dir = tempfile.mkdtemp(prefix="webmcp-chrome-profile-no-flag-")
+    try:
+        context = playwright_instance.chromium.launch_persistent_context(
+            temp_profile_dir, channel="chrome", headless=True, args=[],
+        )
+        try:
+            log_path = tmp_path_factory.mktemp("chrome_log_no_flag") / "chrome_launch_log.txt"
+            log_line = record_chrome_launch(
+                context, headless=True, run_label="step4_fix_no_webmcp_flag", log_path=log_path,
+            )
+            print(f"\n[webmcp] {log_line}")
+            yield context
+        finally:
+            context.close()
+    finally:
+        shutil.rmtree(temp_profile_dir, ignore_errors=True)
 
 
 def test_exactly_two_tools_registered_by_default(live_servers, chrome_context):
@@ -285,7 +323,13 @@ def test_foreign_origin_post_is_rejected(live_servers, chrome_context):
         fixture_server.server_close()
 
 
-def test_missing_origin_post_is_rejected(live_servers, chrome_context):
+def test_null_origin_post_is_rejected(live_servers, chrome_context):
+    """This sends a literal 'Origin: null' header (via a sandboxed iframe
+    with no allow-same-origin, which gives it an opaque origin) - NOT the
+    same thing as no Origin header at all. The header-absent case is
+    tested separately, over plain httpx, in
+    test_webmcp_site.py::test_tool_call_with_missing_origin_header_entirely_is_rejected
+    (a real browser cannot be made to omit the header the way httpx can)."""
     fixture_server, fixture_port = _start_fixture_server()
     try:
         page = chrome_context.new_page()
@@ -298,6 +342,28 @@ def test_missing_origin_post_is_rejected(live_servers, chrome_context):
     finally:
         fixture_server.shutdown()
         fixture_server.server_close()
+
+
+def test_site_works_normally_in_chrome_without_the_webmcp_flag(live_servers, chrome_context_without_webmcp_flag):
+    """No --enable-features=WebMCP at all: document.modelContext must be
+    absent, and the one JS file must no-op rather than error - the site
+    (list page, login, article page) must still work as an ordinary
+    page, since WebMCP is additive, never required."""
+    page = chrome_context_without_webmcp_flag.new_page()
+    try:
+        page.goto(SITE_BASE_URL)
+        page.wait_for_function("window.__webmcpReady === true", timeout=5000)
+
+        assert page.evaluate("window.__webmcpRegisterError") is None
+        assert page.evaluate("typeof document.modelContext") == "undefined"
+        assert "demo, not a real authentication system" in page.inner_text("body")
+
+        chrome_context_without_webmcp_flag.request.post(f"{SITE_BASE_URL}/login", form={"tier": "subscriber"})
+        page.goto(f"{SITE_BASE_URL}/articles/{SUBSCRIBER_ARTICLE_ID}")
+        assert f"LEAK-MARKER-{SUBSCRIBER_ARTICLE_ID}" in page.inner_text("body")
+    finally:
+        chrome_context_without_webmcp_flag.request.post(f"{SITE_BASE_URL}/logout")
+        page.close()
 
 
 def test_no_key_or_internal_url_anywhere(live_servers, chrome_context):
