@@ -1,0 +1,7 @@
+{
+  "n_warmup": 50,
+  "n_measured": 500,
+  "n_repeats": 3,
+  "performance_now_resolution_ms": 0.09999996423721313,
+  "note": "direct and mcp are timed in Python (time.perf_counter()); webmcp and the diagnostic fetch are timed in Chrome (performance.now()) - different language runtimes and clocks. A small cross-path difference must not be attributed to protocol overhead alone. No outliers were dropped; every raw sample and every error is in the CSV."
+}

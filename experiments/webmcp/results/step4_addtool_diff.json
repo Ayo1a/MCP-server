@@ -1,0 +1,24 @@
+{
+  "mcp_channel": {
+    "files_changed": 1,
+    "files": [
+      "config/settings.json"
+    ],
+    "lines_added": 7,
+    "code_files_changed": 0,
+    "note": "mcp_server/main.py registers tools from a for-loop over settings.json - no code change."
+  },
+  "webmcp_channel": {
+    "files_changed": 2,
+    "files": [
+      "config/settings.json",
+      "src/webmcp_site/exposed_tools.json"
+    ],
+    "lines_added": 9,
+    "code_files_changed": 0,
+    "note": "Same settings.json entry (shared infra both channels read) PLUS one line in exposed_tools.json (2 line(s) added) to actually expose it to the page - webmcp_site/main.py's tool-publishing logic is also config-driven, no code change."
+  },
+  "settings_json_added_lines": 7,
+  "exposed_tools_json_added_lines": 2,
+  "note": "settings.json is shared infrastructure read by both channels - its cost is common, not MCP-specific; WebMCP's unique additional cost is exposed_tools.json alone."
+}
