@@ -81,6 +81,80 @@ The MCP layer (`src/mcp_server/main.py`) never talks to data directly — every 
 
 ---
 
+## E1. Integration effort (RQ1)
+
+**Question:** How much integration effort does the config-driven layer save compared with hand-written tools, and what does each client still require on top of that?
+
+**Setup:** two separate clones, each with its own venv and its own editable install (verified `mcp_sdk.__file__` resolves inside each copy before anything was measured):
+
+- **`MCP-server-expcopy`** (variant a, config-driven) — the project exactly as it is.
+- **`MCP-server-e1b`** (variant b, hand-written baseline) — `src/mcp_server/main.py` rewritten so each of the 5 existing tools is its own explicit `@mcp.tool()`-decorated async function (own signature, own URL-building, own key-forwarding), instead of being read from `config/settings.json` by the generic `make_tool()` factory. The shared `httpx.AsyncClient` lifespan and the key-resolution helper were kept identical in both — those aren't part of what config-driven vs. hand-written means; only the per-tool registration mechanism differs. This baseline was smoke-tested (all 5 original tools called successfully, matching output) before anything was measured.
+
+The exact same new tool (`fetch_system_network_metadata`, no parameters, mirrors the existing `fetch_system_text_report`/`fetch_system_image_metadata` shape) was added to both, in two steps per copy: first an identical backend addition (`core_api_mock/main.py` gets one new endpoint + mock data dict — same diff in both copies, not part of what's being contrasted, committed separately), then the actual measured step — adding the tool itself, which differs completely between the two approaches. Both final servers were smoke-tested (new tool callable, correct output) before measuring.
+
+### Result — adding one tool (measured)
+
+| Variant | Measured step | Files changed | Lines changed (`git diff --stat`) | Python code touched |
+|---|---|---|---|---|
+| Config-driven (ours) | 1 new entry in `config/settings.json` | **1** | **5** | **No** |
+| Hand-written (baseline) | 1 new `@mcp.tool()` function in `src/mcp_server/main.py` | **1** | **12** | **Yes** |
+
+(Shared backend addition, identical in both, not part of the contrast: 1 file, 14 lines, Python touched in both — commits `5e36a69`/`cc7ba5d`.)
+
+Full commit-by-commit record: `experiments/results/e1_integration_effort.csv`. Chart: `experiments/figures/e1_lines_changed_measured.png`.
+
+![E1 measured lines changed](figures/e1_lines_changed_measured.png)
+
+### Result — per-client settings (measured, by reading each `wire_<client>.py`)
+
+**Counting rule (stated explicitly, since this is a judgment call, not a mechanical diff)**: for each client, count the distinct configuration fields its `wire_<client>.py` (or, for the two library integrations, the adapter function) writes or passes specifically to connect *that* client to the MCP server — excluding fields that only configure an unrelated LLM provider/model choice (e.g. Goose's `providers.google` block), since that's orthogonal to this thesis's MCP-layer question.
+
+| Client | Connection fields | Extra mechanism fields | Total | Notes |
+|---|---|---|---|---|
+| Cursor | 3 | 0 | **3** | name + url + header placeholder |
+| VS Code | 4 | 4 | **8** | server entry (4) **+** a separate `inputs` prompt declaration (4) — needed only because VS Code's `${env:VAR}` substitution is broken (`docs/research/findings.md` #5) |
+| Gemini CLI | 5 | 1 | **6** | settings entry (5) + 1 trusted-folder entry |
+| Goose | 6 | 0 | **6** | `extensions.internal-system-bridge` block |
+| Claude Desktop | 3 | 5 | **8** | `mcp_config` (3) + `user_config` key-prompt declaration (5) |
+| LibreChat | 4 | 3 | **7** | `librechat.yaml` entry (4) + SSRF allowlist entry + Docker volume mount + Compose environment passthrough |
+| n8n | 0 | 0 | **0** | no git-tracked config at all — fully manual in n8n's own UI |
+| LangChain (library) | 3 | 0 | **3** | passed as Python call arguments, not written to a file |
+| LlamaIndex (library) | 2 | 0 | **2** | passed as Python call arguments, not written to a file |
+
+Full table: `experiments/results/e1_client_settings.csv`.
+
+### Calculated: total effort for N tools and M clients
+
+**Everything in this subsection is calculated, not measured** — it extrapolates linearly from the single measured data point above (N=1 new tool) and assumes every additional tool costs the same as this one did. That assumption was not tested for N>1 and may not hold (diminishing *or* increasing marginal cost are both plausible — see Limitations).
+
+The key structural fact, read directly off the architecture (not an assumption): **tool cost and client cost are additive and independent**, because every client talks to the one MCP server through the standard MCP tool-discovery protocol — a tool defined once is visible to every client automatically, and a client wired once sees every tool automatically. So:
+
+```
+Total_config_driven(N, M)  = N × 5  (settings.json, 0 Python files)  +  Σ(client settings, M clients, independent of N)
+Total_hand_written(N, M)   = N × 12 (Python source, 1+ files)        +  Σ(client settings, M clients, independent of N)   [same per-client sum - client wiring cost does not depend on which tool-registration approach is used]
+
+Savings(N, M) = N × (12 − 5) = N × 7 lines  — independent of M.
+```
+
+For this project's actual current numbers (N=5 tools, M=7 clients + 2 library integrations, client-settings sum = 3+8+6+6+8+7+0+3+2 = 43): `Total_config_driven(5, 9) = 25 + 43 = 68` vs. `Total_hand_written(5, 9) = 60 + 43 = 103` (calculated, not measured — the actual project was never built the hand-written way for all 5 original tools, only this one new tool was built both ways). Chart (projected lines vs. N, both approaches): `experiments/figures/e1_projected_lines_vs_n_tools.png`.
+
+![E1 projected lines vs N tools](figures/e1_projected_lines_vs_n_tools.png)
+
+### Interpretation
+
+- For this one tool, config-driven touched **0 Python files** and **5 lines of pure data**; hand-written touched **1 Python file** and **12 lines of code** that would go through code review and the test suite like any other source change. The qualitative difference (config edit vs. source edit) is arguably more important in practice than the ~2.4× line-count ratio — a config change and a code change carry different risk, review, and deployment implications even when they're a similar number of lines.
+- **Per-client wiring cost is unaffected by which tool-registration approach is used** — it ranges from 0 (n8n, fully manual) to 8 (VS Code, Claude Desktop) fields regardless of whether the 5 tools behind that connection are config-driven or hand-written. This means the config-driven design's saving is specifically a **per-tool** saving that multiplies with N, not a per-client saving — a sometimes-assumed "it helps every client less work" framing would be calculated wrong; the per-client numbers above show real, separate costs that a config-driven tool layer does nothing to reduce.
+- **VS Code and Claude Desktop need roughly 2.5× as many settings as Cursor**, driven entirely by each needing its own workaround for not being able to safely automate secret delivery the way Cursor does (VS Code: a documented upstream bug; Claude Desktop: no scriptable pre-fill mechanism for `user_config`) — a concrete, measured cost of "it depends what the AI platform requires," itself the subject of the separate, out-of-scope writeup this file explicitly does not duplicate.
+
+### Limitations
+
+- N=1: only one new tool was actually built both ways. The "total for N tools" formula is a calculated linear projection, explicitly not validated for N>1 — a real second tool could be cheaper (if it reuses a now-familiar pattern) or more expensive (if it needs a parameter type `_TYPE_MAP` doesn't support yet, see E5) than this one was.
+- The hand-written baseline is one reasonable design for "no config-driven layer," not the only one a different team might have built — someone else's hand-written baseline might factor things differently and get a different line count for the same tool.
+- The per-client settings count (second table) is a judgment-based count under a stated rule, not a fully mechanical metric like `git diff --stat` — a different, equally reasonable counting rule could produce different numbers; the stated rule is given so the count can be independently re-verified from the same source files.
+- This experiment measures integration effort at the code/config level. It says nothing about the effort of *using* each client once connected, or about end-user-visible friction — those are different questions from "how many lines does a developer change."
+
+---
+
 ## E2. Access control (RQ2)
 
 **Question:** Is the gating kept for every key (none/unknown/free/subscriber), every article type (free/subscriber), and every transport (stdio/streamable-http)?
