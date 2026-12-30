@@ -1,0 +1,47 @@
+[
+  {
+    "story_id": "pb-01",
+    "headline": "Harbor Ferry Service Adds a Midday Crossing",
+    "category": "Transit",
+    "published_on": "2026-11-02",
+    "blurb": "A third daily crossing is meant to ease congestion on the morning and evening runs.",
+    "full_text": "The ferry operator confirmed the new midday crossing will run on a trial basis for the first quarter of next year, using the same vessel as the morning route. Commuters interviewed near the terminal said the change was welcome but overdue, noting that the evening run has been standing-room-only for most of the past two years.",
+    "tier": "public"
+  },
+  {
+    "story_id": "pb-02",
+    "headline": "Community Garden Expands Into Former Lot",
+    "category": "Local",
+    "published_on": "2026-11-09",
+    "blurb": "Volunteers cleared the adjoining lot over the summer to double the garden's growing space.",
+    "full_text": "Organizers said the expansion adds twenty-two new plots, all of which were claimed within a week of being listed. The group plans a small harvest festival in the new section once the first growing season there is complete.",
+    "tier": "public"
+  },
+  {
+    "story_id": "pb-03",
+    "headline": "Startup Claims Breakthrough in Battery Recycling Yield",
+    "category": "Technology",
+    "published_on": "2026-11-14",
+    "blurb": "A materials-recovery process said to recover far more lithium than existing commercial methods.",
+    "full_text": "PROVIDERB-LEAK-pb-03 Engineers at the company described a low-temperature separation step that avoids the energy losses of conventional smelting, claiming recovery rates well above the industry's typical figures. Three independent labs have been given samples to verify the results, and none has yet published findings; two materials scientists not involved in the work said the claimed numbers would be unusually high if confirmed.",
+    "tier": "premium"
+  },
+  {
+    "story_id": "pb-04",
+    "headline": "Regional Theater Announces Expanded Youth Program",
+    "category": "Arts",
+    "published_on": "2026-11-20",
+    "blurb": "The program will roughly double the number of students it can enroll next season.",
+    "full_text": "Funding for the expansion came from a mix of ticket-revenue growth and a new matching grant. The theater's education director said the waiting list for the current program had grown to more than eighty names, prompting the search for additional funding earlier this year.",
+    "tier": "public"
+  },
+  {
+    "story_id": "pb-05",
+    "headline": "Internal Audit Flags Delays in Water-Main Replacement Schedule",
+    "category": "Local",
+    "published_on": "2026-11-27",
+    "blurb": "A routine audit found several planned replacements running well behind their original timeline.",
+    "full_text": "PROVIDERB-LEAK-pb-05 The audit attributed most delays to contractor availability rather than funding shortfalls, and recommended the utility revise its public-facing schedule to reflect realistic completion dates rather than the original planning estimates. The utility said it would respond to the recommendations within the standard sixty-day window.",
+    "tier": "premium"
+  }
+]

@@ -8,7 +8,7 @@ This document is the single source of truth for the project's architecture, dire
 
 ## ⚠️ This is a demo, not a security system
 
-The "gated content" is 30 invented newspaper articles (`src/core_api_mock/articles.json`), half free and half subscriber-only. The two "subscriber"/"free" keys in `config/demo_keys.json` are **intentionally fake, public, committed-to-git demo keys** — that file says so explicitly. Access is enforced entirely inside `core_api_mock` (`src/core_api_mock/main.py`'s `_resolve_tier()`), a mock standing in for a real paid-content provider's backend — **not** by the MCP layer itself, which only forwards whichever key a caller gives it (see `experiments/RESULTS.md`'s E5 analysis for exactly what a real backend swap would require). There is no registration, no password, no OAuth, no session, and no user database. A real deployment would never put a provider's real keys in a client-facing repository like this one — they would stay only on the provider's own server. Do not use this pattern, these keys, or this data as a template for anything handling real credentials or real paid content.
+The "gated content" is 30 invented newspaper articles (`src/core_api_mock/articles.json`), half free and half subscriber-only. The two "subscriber"/"free" keys in `config/demo_keys.json` are **intentionally fake, public, committed-to-git demo keys** — that file says so explicitly. Access is enforced entirely inside `core_api_mock` (`src/core_api_mock/main.py`'s `_resolve_tier()`), a mock standing in for a real paid-content provider's backend — **not** by the MCP layer itself, which only forwards whichever key a caller gives it (see `experiments/RESULTS.md`'s E5 analysis, and **E8** for that same claim actually tested against a second, genuinely different mock backend — swapped in via a 1-file, 3-line `config/settings.json` edit, 0 leaks/0 mismatches across 176 real checks). There is no registration, no password, no OAuth, no session, and no user database. A real deployment would never put a provider's real keys in a client-facing repository like this one — they would stay only on the provider's own server. Do not use this pattern, these keys, or this data as a template for anything handling real credentials or real paid content.
 
 ---
 
@@ -63,6 +63,12 @@ MCP-SERVER/
 │   │   ├── save_demo_screenshots.py  # Saves free/subscriber screenshots of /demo to docs/research/screenshots/
 │   │   ├── chrome_launch.py     # Shared real-Chrome launch config (temp profile only, never the personal one)
 │   │   └── results/              # CSV/JSON output, incl. explicitly-named superseded/before-fix runs (kept, not deleted)
+│   ├── backend_swap/           # RQ4 tested in practice (E8 in RESULTS.md - E5's analysis, actually built and run)
+│   │   ├── DESIGN.md            # Design + expected result per case, written and committed before anything ran
+│   │   ├── provider_b_app.py    # A second, deliberately different mock backend - 5 variants, 1 env var
+│   │   ├── provider_b_stories.json / provider_b_demo_keys.json  # Provider B's own invented data and fake keys
+│   │   ├── e8_backend_swap.py   # One command runs the whole experiment, incl. building the swap copy outside this repo
+│   │   └── results/              # CSV output (reference/Provider-B gating, identity check, incompatible variants, swap diff)
 │   ├── results/                # Raw CSV output per experiment
 │   └── figures/                 # PNG charts per experiment
 │
@@ -74,7 +80,7 @@ MCP-SERVER/
 │   ├── setup_langchain.py
 │   └── setup_librechat.py
 │
-├── tests/                     # pytest suite - 216 tests across 19 files (see "Tests" below)
+├── tests/                     # pytest suite - 269 tests across 21 files (see "Tests" below)
 │   ├── test_detect.py
 │   ├── test_thin_wrappers.py
 │   ├── test_core_api_gating.py          # Real HTTP tests against core_api_mock's gating
@@ -91,9 +97,11 @@ MCP-SERVER/
 │   ├── test_wire_llamaindex.py
 │   ├── test_wire_n8n.py
 │   ├── test_wire_vscode.py
+│   ├── test_cli.py                      # Launcher menu -> _dispatch() -> each client's run(), all 9 clients
 │   ├── test_webmcp_playwright.py        # Real Chrome registers/calls one WebMCP tool (step 1)
 │   ├── test_webmcp_site.py              # Real end-to-end tests of webmcp_site itself (step 2)
 │   ├── test_webmcp_tools_browser.py     # Real Chrome: tool registration/calling, Origin checks (step 3)
+│   ├── test_provider_b_gating.py        # Real HTTP tests against Provider B's own gating (E8), all 5 variants
 │   └── webmcp_fixtures/                 # Static HTML fixtures served over real HTTP for the above
 │
 └── src/
@@ -267,7 +275,7 @@ venv\Scripts\python.exe experiments\webmcp\save_demo_screenshots.py
 
 ## ✅ Tests
 
-A `pytest` suite under `tests/` covers `src/mcp_sdk`, `src/mcp_server`, `src/core_api_mock`, and `src/webmcp_site`: **216 tests across 19 files** (dated, hashed evidence for every full run is saved in `docs/research/test_results/`).
+A `pytest` suite under `tests/` covers `src/mcp_sdk`, `src/mcp_server`, `src/core_api_mock`, and `src/webmcp_site`: **269 tests across 21 files** (dated, hashed evidence for every full run is saved in `docs/research/test_results/`).
 
 ```powershell
 venv\Scripts\python.exe -m pip install -e ".[dev]"
@@ -286,7 +294,7 @@ Coverage includes:
 
 ## 🧪 Experiments (M.Sc. results chapter)
 
-`experiments/` holds a separate set of measured experiments answering the thesis's research questions (integration effort, access-control coverage, performance cost, scaling, a theoretical backend-replacement analysis, and a component ablation), plus a supplementary WebMCP-vs-MCP comparison outside the 5 research questions — see `experiments/RESULTS.md` for the full write-up, including which numbers are measured vs. calculated, charts, and stated limitations. These experiments that needed to modify code ran in separate copies of this project outside it, never in this repository's own `src/`/`config/`/`scripts/`/`tests/`.
+`experiments/` holds a separate set of measured experiments answering the thesis's research questions (integration effort, access-control coverage, performance cost, scaling, a backend-replacement analysis read from the code, and a component ablation), plus two supplementary experiments outside the 5 research questions: a WebMCP-vs-MCP comparison (E7), and a second, genuinely different mock backend actually swapped in via `config/settings.json` to test the backend-replacement analysis in practice rather than by reading code alone (E8) — see `experiments/RESULTS.md` for the full write-up, including which numbers are measured vs. calculated, charts, and stated limitations. These experiments that needed to modify code ran in separate copies of this project outside it, never in this repository's own `src/`/`config/`/`scripts/`/`tests/`.
 
 ---
 
@@ -297,15 +305,15 @@ What's needed depends on how deep the review goes:
 | To... | You need | Windows commands |
 |---|---|---|
 | Read the code, results, and test evidence | A browser only | Open the repository in GitHub (or any file viewer) — nothing to install |
-| Run the 216 tests | Windows, Python, and the already-installed Chrome browser | See below |
+| Run the 269 tests | Windows, Python, and the already-installed Chrome browser | See below |
 | Run the experiments | Same as above (Windows, Python, installed Chrome) | See below |
 | Run the LangChain / LlamaIndex demos | The above, **plus your own Gemini API key** (free tier works) | `venv\Scripts\python.exe scripts\setup_langchain.py` (or `setup_llamaindex.py`) — prompts for the Gemini key itself |
 | Run Goose, Cursor, or Claude Desktop live | The above, **plus that tool itself already installed** on the machine | `venv\Scripts\python.exe -m mcp_sdk.launcher` — pick the matching entry |
 
-**Run the 216 tests** (verified in a fresh clone, 2026-12-30 - see note below). This project's `feature/webmcp` branch (where this work lives) has not been pushed to GitHub yet - clone it from a local copy, or from GitHub's `dev` branch once merged:
+**Run the 269 tests** (an earlier, smaller count was verified in a fresh clone on 2026-12-30 - see note below on the venv/autocrlf findings from that check, both still relevant; the count has since grown with `test_cli.py` and `test_provider_b_gating.py`, not independently re-verified in a fresh clone since). This work lives on `feature/backend-swap` (built on top of `feature/n8n`, `feature/webmcp`) - clone it from a local copy, from GitHub if pushed, or from GitHub's `dev` branch once merged:
 
 ```powershell
-git clone <path-or-URL-to-this-repo> --branch feature/webmcp MCP-server-review
+git clone <path-or-URL-to-this-repo> --branch feature/backend-swap MCP-server-review
 cd MCP-server-review
 py -3.12 -m venv venv
 venv\Scripts\python.exe -m pip install --upgrade pip
@@ -315,16 +323,17 @@ venv\Scripts\python.exe -m pip install -e ".[webmcp]"
 venv\Scripts\python.exe -m pytest
 ```
 
-Expected: `216 passed, 0 skipped`. Ports 8000, 8080, and 9000 must be free first.
+Expected: `269 passed, 0 skipped`. Ports 8000, 8080, and 9000 must be free first.
 
 **Run the experiments** (same prerequisites as above):
 
 ```powershell
 venv\Scripts\python.exe experiments\webmcp\step4_comparison.py --sections identity,leak,isolation,invalid,addtool
 venv\Scripts\python.exe experiments\webmcp\step4_comparison.py --sections timing --confirm-timing
+venv\Scripts\python.exe experiments\backend_swap\e8_backend_swap.py
 ```
 
-E1, E2's baseline, E4, and E6 need their own separate copies of this project outside it (per the methodology in `experiments/RESULTS.md`) - running them in this repository's own working copy is not supported and would contradict that methodology.
+E1, E2's baseline, E4, and E6 need their own separate copies of this project outside it (per the methodology in `experiments/RESULTS.md`) - running them in this repository's own working copy is not supported and would contradict that methodology. **E8 is the one exception that's a single command**: it builds and tears down its own swap copy outside this repository automatically (default `../MCP-server-e8copy`, see `experiments/backend_swap/DESIGN.md`) - nothing to set up by hand first, and it asserts this repository's own `src/`/`config`/`tests` are unchanged before and after it runs.
 
 **Note on the first command above**: `python -m venv venv` failed on this machine (`venv\Scripts\python.exe` was never created - a non-Windows Python, e.g. an MSYS2/UCRT64 one, took priority on `PATH`); `py -3.12 -m venv venv` worked. This was found by actually running the commands in a fresh sibling clone (`MCP-server-review-check`) during this review, not assumed - see the Installation section above, which already carried this exact fallback.
 
