@@ -309,11 +309,12 @@ What's needed depends on how deep the review goes:
 | Run the experiments | Same as above (Windows, Python, installed Chrome) | See below |
 | Run the LangChain / LlamaIndex demos | The above, **plus your own Gemini API key** (free tier works) | `venv\Scripts\python.exe scripts\setup_langchain.py` (or `setup_llamaindex.py`) — prompts for the Gemini key itself |
 | Run Goose, Cursor, or Claude Desktop live | The above, **plus that tool itself already installed** on the machine | `venv\Scripts\python.exe -m mcp_sdk.launcher` — pick the matching entry |
+| Run n8n live | The above, **plus a one-time, ~2 GB pinned n8n install** (the launcher prints the exact command if it's missing) | `venv\Scripts\python.exe -m mcp_sdk.launcher` — pick n8n; see `docs/setup_n8n.md` |
 
-**Run the 269 tests** (an earlier, smaller count was verified in a fresh clone on 2026-12-30 - see note below on the venv/autocrlf findings from that check, both still relevant; the count has since grown with `test_cli.py` and `test_provider_b_gating.py`, not independently re-verified in a fresh clone since). This work lives on `feature/backend-swap` (built on top of `feature/n8n`, `feature/webmcp`) - clone it from a local copy, from GitHub if pushed, or from GitHub's `dev` branch once merged:
+**Run the 269 tests** (an earlier, smaller count was verified in a fresh clone on 2026-12-30 - see note below on the venv-creation finding from that check, still relevant; the count has since grown with `test_cli.py` and `test_provider_b_gating.py`, not independently re-verified in a fresh clone since):
 
 ```powershell
-git clone <path-or-URL-to-this-repo> --branch feature/backend-swap MCP-server-review
+git clone https://github.com/Ayo1a/MCP-server.git --branch main MCP-server-review
 cd MCP-server-review
 py -3.12 -m venv venv
 venv\Scripts\python.exe -m pip install --upgrade pip
@@ -337,7 +338,7 @@ E1, E2's baseline, E4, and E6 need their own separate copies of this project out
 
 **Note on the first command above**: `python -m venv venv` failed on this machine (`venv\Scripts\python.exe` was never created - a non-Windows Python, e.g. an MSYS2/UCRT64 one, took priority on `PATH`); `py -3.12 -m venv venv` worked. This was found by actually running the commands in a fresh sibling clone (`MCP-server-review-check`) during this review, not assumed - see the Installation section above, which already carried this exact fallback.
 
-**Also found during this same check, not yet fixed (documentation only - see `experiments/RESULTS.md`'s E7 limitations)**: on a machine where git's global `core.autocrlf` is `true`, a fresh `git clone` silently converts `src/webmcp_site/exposed_tools.json`'s committed LF line endings to CRLF on checkout (its sibling `config/settings.json` is unaffected, since that file is already committed as CRLF) - this does not affect the application at all (JSON parsing doesn't care about line endings), but it does change the exact insertion/deletion counts `experiments/webmcp/step4_comparison.py`'s add-a-tool measurement reports for `exposed_tools.json` specifically (2/1 vs. 5/4), depending on the reviewer's own git configuration.
+**A related finding from that same check is now fixed, not just documented**: on a machine where git's global `core.autocrlf` is `true`, a fresh `git clone` used to silently convert `src/webmcp_site/exposed_tools.json`'s committed LF line endings to CRLF on checkout, changing the exact insertion/deletion counts `experiments/webmcp/step4_comparison.py`'s add-a-tool measurement reports for that file (2/1 vs. 5/4). `.gitattributes` now pins that one file to `text eol=lf`, verified correct (2/1) in a fresh clone on an `autocrlf=true` machine - see `experiments/RESULTS.md`'s E7 section.
 
 ---
 

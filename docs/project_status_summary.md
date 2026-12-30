@@ -43,7 +43,7 @@ There is no `scripts/setup_vscode.py`, `setup_claude_desktop.py`, or `setup_n8n.
 
 ## 3. Test Suite (`tests/`)
 
-**184 tests across 16 files** (dated, hashed evidence for every full run saved in `docs/research/test_results/`, tracked in that folder's `README.md`). Installed as the `dev` extra:
+**269 tests across 21 files** (dated, hashed evidence for every full run saved in `docs/research/test_results/`, tracked in that folder's `README.md`). Installed as the `dev` extra:
 
 ```powershell
 venv\Scripts\python.exe -m pip install -e ".[dev]"
