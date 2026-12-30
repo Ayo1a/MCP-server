@@ -1,0 +1,37 @@
+n8n manual runs, through the actual launcher menu (python -m mcp_sdk.launcher, pick n8n), after the cli.py key-delivery fix (docs/research/findings.md #10).
+Workflow: "internal-system-bridge demo" (Manual Trigger -> MCP Client), imported by the launcher into a real, pinned, locally installed n8n 2.49.9. Node executed by hand in the n8n UI: "MCP Client", tool get_article, id art-004 - one fixed tool call, no AI Agent, no model, no LLM key anywhere in the workflow.
+Source: screenshots taken and reviewed by the user on 2026-12-30 (Asia/Jerusalem) - docs/research/screenshots/n8n_free.png, n8n_subscriber.png. Output text below is transcribed from those screenshots' OUTPUT panel.
+
+--- FREE key ---
+content[0].type: text
+content[0].text:
+  id: art-004
+  title: City Council Approves Budget for Bike Lane Expansion
+  summary: Twelve kilometers of new protected bike lanes are planned for next year.
+  access: subscriber
+  message: subscription required
+  caller_tier: free
+  key_status: valid
+
+No article body, no LEAK-MARKER - the free key reached mcp_server and was correctly recognized (key_status: valid), but was correctly restricted to the free tier's teaser-only content.
+
+--- SUBSCRIBER key ---
+content[0].type: text
+content[0].text:
+  id: art-004
+  title: City Council Approves Budget for Bike Lane Expansion
+  section: Local
+  date: 2026-12-03
+  summary: Twelve kilometers of new protected bike lanes are planned for next year.
+  body: LEAK-MARKER-art-004 The council voted seven to two in favor of the expansion, which will connect three residential districts to the downtown core with physically separated lanes rather than painted lines. Construction is expected to begin in March and proceed in phases, with the downtown segment prioritized first. Critics raised concerns about reduced on-street parking along two of the affected corridors, and the council agreed to review parking impact data after the first phase.
+  access: subscriber
+  caller_tier: subscriber
+  key_status: valid
+
+Full subscriber body present, including LEAK-MARKER-art-004 - the subscriber key reached mcp_server and was correctly granted full access.
+
+Observations:
+- Both runs show key_status: valid, confirming the credential's ={{$env.MCP_API_KEY}} expression resolved to a real key in both cases (not the "key_status: none" silent-failure behavior seen before N8N_BLOCK_ENV_ACCESS_IN_NODE=false was set - see wire_n8n.py's module docstring).
+- caller_tier correctly tracks the key used in each run, confirming the cli.py menu fix (findings.md #10) actually delivers the chosen key end-to-end through the real launcher menu and the real browser UI, not just via the n8n CLI.
+- Screenshots contain no email address and no literal key value - only the credential's name ("internal-system-bridge demo key"), never its value.
+- Separately confirmed by hand in a real terminal (not screenshotted): Ctrl+C stops the running n8n process; the one-time local owner account was created successfully; the imported workflow appears correctly in the UI.

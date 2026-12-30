@@ -22,20 +22,24 @@ docstring.
 
 ## Verification status - corrected
 
-Of the 9 MCP clients this project wires up, only **4 were verified
+Of the 9 MCP clients this project wires up, **5 were verified
 end-to-end with both the free and subscriber demo keys, through a real
 manual run of the actual installed app**: **Cursor, Goose, Claude
-Desktop, and LangChain** (`docs/research/client_connection_matrix.md`
+Desktop, LangChain, and n8n** (`docs/research/client_connection_matrix.md`
 line 7, with manual-run transcripts and screenshots linked per client
-below). **LlamaIndex** was verified live, but through its adapter
-directly in an automated run, not a manual chat session with the
-installed app. **VS Code, Gemini CLI, LibreChat, and n8n remain
-"documented, not verified"** - their key mechanism is read correctly
-from each client's own documentation and this project's config-writing
-code agrees with it, but no real run through the installed app has
-confirmed it end-to-end. This file does **not** call all 9 "tested" -
-only those 4 (plus LlamaIndex's automated verification) have real
-evidence behind them.
+below; n8n's run was one fixed tool call through its "MCP Client" node,
+with no AI model or agent involved - added 2026-12-30, after a real
+manual run first found and this project fixed a bug where the launcher
+menu silently dropped the chosen key for n8n, see
+`docs/research/findings.md` #10). **LlamaIndex** was verified live, but
+through its adapter directly in an automated run, not a manual chat
+session with the installed app. **VS Code, Gemini CLI, and LibreChat
+remain "documented, not verified"** - their key mechanism is read
+correctly from each client's own documentation and this project's
+config-writing code agrees with it, but no real run through the
+installed app has confirmed it end-to-end. This file does **not** call
+all 9 "tested" - only those 5 (plus LlamaIndex's automated verification)
+have real evidence behind them.
 
 ## Claude Desktop - storage corrected (at rest vs. delivery)
 
@@ -82,7 +86,7 @@ delivery with at-rest storage. Fixed here.
 | Gemini CLI | **Nowhere persisted.** Only an env var for the one `npx @google/gemini-cli` process the launcher spawns. | `X-API-Key` header, `${MCP_API_KEY}` in `<workspace>/.gemini/settings.json` |
 | Goose | **Nowhere persisted.** Only an env var for the one `goose session` process the launcher spawns. | `X-API-Key` header, `${MCP_API_KEY}` in `config.yaml`'s `headers` + `env_keys` |
 | LibreChat | **Nowhere persisted** by this project - only present in the environment of the one `docker compose up` subprocess the launcher runs; a plain `docker compose up` run outside the launcher has neither. | `X-API-Key` header, `${MCP_API_KEY}` in `librechat.yaml`; a placeholder only (no literal secret) in `docker-compose.override.yml` |
-| n8n | **n8n's own encrypted credential store** - entered by hand into n8n's UI as a "Header Auth" credential; this project has no launcher-side mechanism for it at all. | n8n sends it as the header its own credential object specifies |
+| n8n | **Nowhere persisted.** The launcher-generated Header Auth credential's value is the expression `={{$env.MCP_API_KEY}}`, never the literal key - n8n's own credential store (which *is* at-rest storage) only ever holds that four-character variable name. The literal key is only ever an env var for the one `n8n` process the launcher spawns, same as Cursor/Gemini CLI/Goose. (Updated 2026-12-30 - an earlier version of this row described the pre-automation manual-entry fallback as if it were the only mechanism; see `docs/setup_n8n.md` for that fallback, kept for if a future n8n version breaks the `$env` expression.) | `X-API-Key` header, value resolved from the credential's `$env` expression at request time |
 | LangChain (library) | **Not stored anywhere.** Forwarded once via the `MCP_DEMO_API_KEY` env var set only for that one foreground `setup_langchain.py` subprocess. | Passed directly as a Python call argument to `mcp_sdk.integrations.langchain.get_langchain_tools(url, api_key=...)` → `X-API-Key` header - no config file involved |
 | LlamaIndex (library) | **Not stored anywhere.** Same shape as LangChain - env var for one foreground subprocess only. | Passed directly to `mcp_sdk.integrations.llamaindex.get_llamaindex_tools(url, api_key=...)` → `BasicMCPClient(url, headers=...)` → `X-API-Key` header |
 
@@ -95,9 +99,9 @@ delivery with at-rest storage. Fixed here.
   Desktop only), read fresh by `_resolve_key()` each time.
 - Only two clients persist the key anywhere **at rest** at all: Claude
   Desktop (OS keychain, written by Claude Desktop itself) and VS Code
-  (VS Code's own secret storage). n8n's credential store is also at-rest
-  storage, but it is n8n's own mechanism, entirely outside this
-  project's launcher. The remaining six clients never persist the key
+  (VS Code's own secret storage). The remaining seven clients, including
+  n8n (whose credential store holds only an `$env` expression, never the
+  literal key), never persist the key
   anywhere - it exists only for the lifetime of one subprocess the
   launcher itself spawns, and has to be re-supplied the next time.
 - Contrast with WebMCP: the key lives in `webmcp_site`'s in-memory

@@ -376,7 +376,7 @@ Full data: `experiments/results/e6_ablation.csv`, `experiments/results/e6_shared
 
 ### Result - key exposure
 
-The key never appears in the page, cookies, storage, or browser traffic in WebMCP (automated tests + this comparison). For MCP, `experiments/webmcp/results/step4_mcp_key_storage.md` separates where the key is stored **at rest** from how it is **delivered**, per client - of the 9 MCP clients this project wires, only 4 (Cursor, Goose, Claude Desktop, LangChain) were verified end-to-end with both demo keys through the real installed app; LlamaIndex was verified live but via its adapter, not a manual run; the remaining 4 are documented, not verified (see `docs/research/client_connection_matrix.md`).
+The key never appears in the page, cookies, storage, or browser traffic in WebMCP (automated tests + this comparison). For MCP, `experiments/webmcp/results/step4_mcp_key_storage.md` separates where the key is stored **at rest** from how it is **delivered**, per client - of the 9 MCP clients this project wires, 5 (Cursor, Goose, Claude Desktop, LangChain, n8n) were verified end-to-end with both demo keys through the real installed app; LlamaIndex was verified live but via its adapter, not a manual run; the remaining 3 (VS Code, Gemini CLI, LibreChat) are documented, not verified (see `docs/research/client_connection_matrix.md`).
 
 ### Result - isolation
 
@@ -417,7 +417,7 @@ Two confirmed technical findings surfaced along the way, unrelated to the channe
 - **MCP and WebMCP were timed from two different language runtimes** (Python vs. Chrome/JavaScript) - see Interpretation above; no claim is made that one protocol is faster than the other.
 - All data is invented (a mock Core API) and the whole setup runs on one machine over loopback - response times do not represent a real network.
 - Where `webmcp_site` reuses one function from `mcp_server` (`build_url` only, never `call_endpoint`), the identity result proves the channel moves data correctly, not that two fully independent implementations reached the same answer.
-- Of the 9 MCP clients wired up across this whole project, only 4 were verified end-to-end with both demo keys through the real installed app (see "Result - key exposure" above) - the key-storage description for the other 5 rests on reading their code/documentation, not a live run.
+- Of the 9 MCP clients wired up across this whole project, 5 were verified end-to-end with both demo keys through the real installed app (see "Result - key exposure" above) - the key-storage description for the other 4 (VS Code, Gemini CLI, LibreChat, and LlamaIndex's automated-only verification) rests on reading their code/documentation or an adapter-level run, not a manual run through the installed app.
 
 ---
 
