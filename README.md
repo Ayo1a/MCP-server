@@ -59,6 +59,8 @@ MCP-SERVER/
 │   ├── e1_*.py … e6_*.py      # One script per experiment (E1 integration effort … E6 ablation)
 │   ├── webmcp/                 # WebMCP vs. MCP channel comparison (E7 in RESULTS.md - supplementary, outside the 5 RQs)
 │   │   ├── step4_comparison.py  # One script, one command - identity/leak/isolation/invalid-input/add-tool/timing
+│   │   ├── run_live_demo.py     # One command: starts both servers, opens real Chrome at /demo, stops only its own processes
+│   │   ├── save_demo_screenshots.py  # Saves free/subscriber screenshots of /demo to docs/research/screenshots/
 │   │   ├── chrome_launch.py     # Shared real-Chrome launch config (temp profile only, never the personal one)
 │   │   └── results/              # CSV/JSON output, incl. explicitly-named superseded/before-fix runs (kept, not deleted)
 │   ├── results/                # Raw CSV output per experiment
@@ -101,9 +103,9 @@ MCP-SERVER/
     │   └── articles.json      # 30 invented articles, half free / half subscriber-only
     │
     ├── webmcp_site/           # WebMCP demo site (FastAPI) — port 8080. Free/subscriber login, tool registration.
-    │   ├── main.py             # Login/logout, article pages, GET /api/tools, POST /api/tools/call
+    │   ├── main.py             # Login/logout, article pages, GET /api/tools, POST /api/tools/call, GET /demo
     │   ├── exposed_tools.json  # Which of config/settings.json's tools this site may publish/call at all
-    │   ├── templates/          # Jinja2 templates, auto-escaped (no |safe anywhere)
+    │   ├── templates/          # Jinja2 templates, auto-escaped (no |safe anywhere) - incl. demo.html (the live demo page)
     │   └── static/webmcp_tools.js  # The one file using document.modelContext
     │
     ├── mcp_server/            # Outer wrapper MCP server (FastMCP) — port 9000 / stdio
@@ -243,6 +245,20 @@ A second, independent channel to the same gated data, alongside the MCP server a
 ```powershell
 venv\Scripts\python.exe -m pip install -e ".[webmcp]"   # playwright (package only, no browser download) + fastapi/uvicorn/jinja2/python-multipart
 venv\Scripts\python.exe src\webmcp_site\main.py           # with core_api_mock also running (see "Running Locally")
+```
+
+**Live demo page (`/demo`)**: shows the current login, the tools registered on the page via `document.modelContext`, an article picker (defaults to the closed "City Council Approves Budget for Bike Lane Expansion" article — the same one used throughout this project's manual client runs), and a button that calls `get_article` through `executeTool()` exactly as a browser-based agent would — the page states plainly that no AI agent is involved. The result is always inserted as text, never HTML. If Chrome doesn't have the WebMCP flag enabled, the page explains exactly which one is needed instead of silently failing.
+
+One command starts both servers, opens the real installed Chrome (a temporary profile, never the personal one) at `/demo`, and stops only its own two server processes when you close the window or press Ctrl+C — it fails clearly, rather than silently colliding with something else, if port 8000 or 8080 is already in use:
+
+```powershell
+venv\Scripts\python.exe experiments\webmcp\run_live_demo.py
+```
+
+To save fresh `docs/research/screenshots/webmcp_demo_free.png` / `webmcp_demo_subscriber.png` (same article, same window size, no editing):
+
+```powershell
+venv\Scripts\python.exe experiments\webmcp\save_demo_screenshots.py
 ```
 
 ---

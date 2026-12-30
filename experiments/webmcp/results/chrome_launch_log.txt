@@ -29,3 +29,5 @@
 2026-12-30T19:37:25	run=step4_isolation_two_tabs	chrome_version=159.0.8154.113	headless=True	args=['--enable-features=WebMCP']
 2026-12-30T19:37:27	run=step4_invalid_input	chrome_version=159.0.8154.113	headless=True	args=['--enable-features=WebMCP']
 2026-12-30T19:41:46	run=step4_timing_n500	chrome_version=159.0.8154.113	headless=True	args=['--enable-features=WebMCP']
+2026-12-30T21:00:46	run=live_demo	chrome_version=159.0.8154.113	headless=False	args=['--enable-features=WebMCP']
+2026-12-30T21:02:50	run=save_demo_screenshots	chrome_version=159.0.8154.113	headless=True	args=['--enable-features=WebMCP']

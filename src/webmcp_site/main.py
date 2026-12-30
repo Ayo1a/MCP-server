@@ -227,6 +227,32 @@ async def article_list(request: Request):
     )
 
 
+# The closed (subscriber-only) article used throughout this project's
+# manual client runs (docs/research/manual_runs/) - kept as the demo
+# page's default selection for consistency with those evidence files.
+DEFAULT_DEMO_ARTICLE_ID = "art-004"
+
+
+@app.get("/demo")
+async def webmcp_demo(request: Request):
+    """Live WebMCP demo page - shows the current login, the tools
+    registered via document.modelContext on this page, an article
+    picker, and a button that calls get_article through
+    executeTool() exactly as a browser-based agent would. No AI model
+    is involved - see the on-page disclaimer. All document.modelContext
+    use lives in static/webmcp_tools.js; this route only renders the
+    article list server-side and lets the page's own small script
+    (in demo.html, not touching modelContext itself) drive the UI
+    through webmcp_tools.js's exposed window.webmcpDemo API."""
+    client: httpx.AsyncClient = app.state.http_client
+    articles = await _fetch_json(SEARCH_URL, None, client)
+    session = _session_for(request)
+    return templates.TemplateResponse(
+        request, "demo.html",
+        {"articles": articles, "session": session, "default_article_id": DEFAULT_DEMO_ARTICLE_ID},
+    )
+
+
 @app.get("/articles/{article_id}")
 async def article_detail(article_id: str, request: Request):
     client: httpx.AsyncClient = app.state.http_client

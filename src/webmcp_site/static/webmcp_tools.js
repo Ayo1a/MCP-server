@@ -70,5 +70,36 @@
     }
   }
 
+  // Small, deliberately narrow API for the /demo page (and tests) to use -
+  // every one of these still only ever touches document.modelContext from
+  // inside THIS file, so the demo page's own script never references it
+  // directly. Mirrors how a real browser-based agent would see and call
+  // these tools: by name, through getTools()/executeTool(), nothing more.
+  window.webmcpDemo = {
+    isAvailable() {
+      return !!(document.modelContext && typeof document.modelContext.registerTool === "function");
+    },
+    async listToolNames() {
+      if (!this.isAvailable()) return [];
+      const tools = await document.modelContext.getTools();
+      return tools.map((t) => t.name);
+    },
+    async callTool(name, input) {
+      if (!this.isAvailable()) {
+        throw new Error("document.modelContext is not available in this browser/flag configuration");
+      }
+      const tools = await document.modelContext.getTools();
+      const tool = tools.find((t) => t.name === name);
+      if (!tool) {
+        throw new Error("tool not registered on this page: " + name);
+      }
+      // executeTool() always returns its result as a JSON-stringified
+      // string (confirmed by hand), even though execute() itself resolves
+      // with a plain object - parsed back here so callers get a real value.
+      const raw = await document.modelContext.executeTool(tool, input || {});
+      return typeof raw === "string" ? JSON.parse(raw) : raw;
+    },
+  };
+
   registerExposedTools();
 })();

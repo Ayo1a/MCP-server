@@ -400,6 +400,60 @@ def test_site_works_normally_in_chrome_without_the_webmcp_flag(live_servers, chr
         page.close()
 
 
+def test_demo_page_free_shows_no_leak_marker(live_servers, chrome_context):
+    page = chrome_context.new_page()
+    try:
+        page.goto(SITE_BASE_URL)
+        page.wait_for_function("window.__webmcpReady === true", timeout=5000)
+
+        page.goto(f"{SITE_BASE_URL}/demo")
+        page.wait_for_function("window.__webmcpReady === true", timeout=5000)
+        # demo.html's own poll loop (not Playwright's wait above) is what
+        # actually flips this div visible, up to ~50ms after __webmcpReady -
+        # wait for the real DOM state, not just the flag, to avoid a race.
+        page.wait_for_selector("#demo-available-area", state="visible", timeout=5000)
+
+        page.click("#demo-call-button")
+        page.wait_for_function(
+            "!document.getElementById('demo-result').textContent.startsWith('Calling')", timeout=5000,
+        )
+        assert "LEAK-MARKER" not in page.inner_text("#demo-result")
+    finally:
+        page.close()
+
+
+def test_demo_page_subscriber_shows_leak_marker(live_servers, chrome_context):
+    page = chrome_context.new_page()
+    try:
+        chrome_context.request.post(f"{SITE_BASE_URL}/login", form={"tier": "subscriber"})
+        page.goto(f"{SITE_BASE_URL}/demo")
+        page.wait_for_function("window.__webmcpReady === true", timeout=5000)
+        page.wait_for_selector("#demo-available-area", state="visible", timeout=5000)
+
+        page.click("#demo-call-button")
+        page.wait_for_function(
+            "!document.getElementById('demo-result').textContent.startsWith('Calling')", timeout=5000,
+        )
+        assert "LEAK-MARKER" in page.inner_text("#demo-result")
+    finally:
+        chrome_context.request.post(f"{SITE_BASE_URL}/logout")
+        page.close()
+
+
+def test_demo_page_without_webmcp_flag_shows_the_explanation(live_servers, chrome_context_without_webmcp_flag):
+    page = chrome_context_without_webmcp_flag.new_page()
+    try:
+        page.goto(f"{SITE_BASE_URL}/demo")
+        page.wait_for_function("window.__webmcpReady === true", timeout=5000)
+        page.wait_for_selector("#demo-unavailable", state="visible", timeout=5000)
+
+        assert not page.is_visible("#demo-available-area")
+        explanation = page.inner_text("#demo-unavailable")
+        assert "--enable-features=WebMCP" in explanation
+    finally:
+        page.close()
+
+
 def test_no_key_or_internal_url_anywhere(live_servers, chrome_context):
     page = chrome_context.new_page()
     seen_response_bodies: list[str] = []
