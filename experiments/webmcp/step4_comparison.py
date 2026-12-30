@@ -41,6 +41,7 @@ import random
 import secrets
 import shutil
 import socket
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -863,9 +864,23 @@ def run_timing(playwright_instance, async_runner: AsyncRunner, *, n_warmup=50, n
                 pass
             direct_client.close()
 
+            def _values(path_name: str) -> list[float]:
+                return [r["elapsed_ms"] for r in raw_rows if r["path"] == path_name and r["error"] == ""]
+
+            webmcp_vals = _values("webmcp")
+            diag_vals = _values("webmcp_diagnostic_fetch_no_executeTool")
+            webmcp_median = statistics.median(webmcp_vals) if webmcp_vals else float("nan")
+            diag_median = statistics.median(diag_vals) if diag_vals else float("nan")
+            webmcp_stdev = statistics.stdev(webmcp_vals) if len(webmcp_vals) > 1 else float("nan")
+            diag_stdev = statistics.stdev(diag_vals) if len(diag_vals) > 1 else float("nan")
+            webmcp_minus_diag = webmcp_median - diag_median
+
             meta = {
                 "n_warmup": n_warmup, "n_measured": n_measured, "n_repeats": n_repeats,
                 "performance_now_resolution_ms": perf_now_resolution_ms,
+                "webmcp_median_ms": webmcp_median, "webmcp_stdev_ms": webmcp_stdev,
+                "webmcp_diagnostic_median_ms": diag_median, "webmcp_diagnostic_stdev_ms": diag_stdev,
+                "webmcp_minus_diagnostic_ms": webmcp_minus_diag,
                 "note": (
                     "direct and mcp are timed in Python (time.perf_counter()); webmcp and "
                     "the diagnostic fetch are timed in Chrome (performance.now()) - "
@@ -875,10 +890,16 @@ def run_timing(playwright_instance, async_runner: AsyncRunner, *, n_warmup=50, n
                     "comparing the two protocols on equal footing. The only same-runtime "
                     "comparison here is webmcp vs. its own diagnostic (both timed in Chrome, "
                     "both performance.now()) - that isolates executeTool()'s own added cost "
-                    "over a plain fetch. If that difference comes out at or below "
-                    "performance_now_resolution_ms (or even negative), the correct reading is "
-                    "that executeTool()'s overhead is too small for this instrument to resolve, "
-                    "NOT that it has zero or negative cost - a layer cannot take negative time. "
+                    f"over a plain fetch: executeTool() measured {webmcp_minus_diag:+.2f} ms "
+                    f"relative to the diagnostic fetch ({webmcp_median:.2f} ms vs. "
+                    f"{diag_median:.2f} ms median). A layer cannot take negative time, so a "
+                    "negative or near-zero value here is NOT a real speedup - it is noise. "
+                    f"The within-path spread (stdev {webmcp_stdev:.2f} ms for webmcp, "
+                    f"{diag_stdev:.2f} ms for the diagnostic fetch) should be compared "
+                    "against that difference before treating it as a meaningful cost estimate: "
+                    "if the spread is as large as or larger than the difference, run-to-run "
+                    "variation exceeds executeTool()'s own cost and no reliable estimate of "
+                    "that cost can be extracted from this measurement. "
                     "No outliers were dropped; every raw sample and every error is in the CSV."
                 ),
             }

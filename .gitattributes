@@ -1,0 +1,10 @@
+# Scoped deliberately to this one file - see experiments/webmcp/step4_comparison.py's
+# add-a-tool measurement and README.md's "How to Review This Project" section.
+# On a machine with git's global core.autocrlf=true, a fresh clone was
+# silently converting this file's committed LF endings to CRLF on
+# checkout (confirmed by hand), which changed that measurement's
+# reported line counts for this file (2/1 insertions/deletions vs. the
+# correct 5/4). This line pins it to LF on checkout and commit,
+# regardless of the cloning machine's own git config. No other file in
+# this repository is touched by this rule - nothing else is renormalized.
+src/webmcp_site/exposed_tools.json text eol=lf
