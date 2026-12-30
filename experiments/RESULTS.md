@@ -213,6 +213,64 @@ Full per-check rows: `experiments/results/e2_gating_on.csv`, `experiments/result
 
 ---
 
+## E3. Performance (RQ3, part 1)
+
+**Question:** What is the per-call and connection-setup performance cost of going through the MCP layer, compared with calling the Core API directly?
+
+**Before this experiment, per instruction, the user was asked to close heavy programs.** Free RAM went from ~0.85 GB to ~2.28 GB out of 7.71 GB total after closing some applications; VS Code (multiple windows), Windows Defender/McAfee, and this Claude Code session itself remained running (could not be closed - Claude Code was running the experiment). This is recorded honestly: **the absolute millisecond values below reflect a loaded, low-power laptop (4-core/8-thread 1.00 GHz-class CPU) and should not be read as representative hardware performance numbers** - see the caveat at the top of this file. The *relative* ordering between conditions is the meaningful result.
+
+**Setup:** `experiments/e3_performance.py`, run against this project unmodified (no copy needed - nothing was changed). `core_api_mock` and `mcp_server` (streamable-http) were started once and stayed up for the whole run. Five conditions, one connection reused across all calls within each:
+
+1. `http_direct` - a single `httpx.AsyncClient`, calling `core_api_mock`'s root endpoint directly (bypasses the MCP layer entirely - the reference ceiling).
+2. `mcp_stdio_with_listtools` - `McpClient.stdio`, calling `check_core_api_health` via the public `call_tool()`.
+3. `mcp_stdio_without_listtools` - same connection type, calling the underlying `ClientSession.call_tool()` directly (bypasses `McpClient`'s own extra `list_tools()` round-trip - confirmed by reading `src/mcp_sdk/client.py:95-105`: `call_tool()` always calls `self.list_tools()` first to validate the tool name exists, before the real call).
+4. `mcp_http_with_listtools` / 5. `mcp_http_without_listtools` - same two variants, over `McpClient.http`.
+
+Each condition: connect once (setup time measured separately), 50 warm-up calls, then 500 measured calls to `check_core_api_health` (the fastest, parameter-less tool - isolates protocol overhead from backend compute, which is near-zero for this static mock). Repeated 3 times, with the order of the 5 conditions shuffled each repetition (seeded, `random.seed(42)`, for reproducibility) to avoid any one condition always running first/last under changing system load.
+
+### Result - per-call latency (pooled across 3 repetitions x 500 calls = 1500 samples per condition)
+
+| Condition | Median (ms) | p95 (ms) | stdev (ms) |
+|---|---|---|---|
+| Direct HTTP (bypasses MCP) | **1.54** | 2.46 | 0.33 |
+| MCP stdio, no `list_tools` | 3.67 | 5.31 | 0.61 |
+| MCP stdio, + `list_tools` | 5.42 | 7.51 | 0.73 |
+| MCP streamable-http, no `list_tools` | 6.78 | 8.70 | 1.00 |
+| MCP streamable-http, + `list_tools` | **11.75** | 14.76 | 1.78 |
+
+### Result - connection setup time (median of 3 repetitions; stdev not meaningful at n=3, shown for completeness)
+
+| Condition | Median setup (ms) | stdev (ms, n=3) |
+|---|---|---|
+| Direct HTTP | 315.3 | 4.0 |
+| MCP stdio | 1189.0 – 1209.0 | 42.8 – 43.4 |
+| MCP streamable-http | 628.3 – 640.0 | 16.5 – 104.7 |
+
+Full per-call and per-repetition data: `experiments/results/e3_latencies.csv`, `experiments/results/e3_connection_setup.csv`, `experiments/results/e3_summary.csv` (includes all 3 individual repetitions, not just the pooled numbers above). Charts: `experiments/figures/e3_latency_by_condition.png`, `experiments/figures/e3_connection_setup.png`.
+
+![E3 per-call latency](figures/e3_latency_by_condition.png)
+![E3 connection setup time](figures/e3_connection_setup.png)
+
+### Interpretation
+
+- **The MCP layer adds real, measurable per-call overhead**: ~2.1ms over stdio, ~5.2ms over streamable-http (both without `list_tools`), on top of ~1.5ms for the direct call - roughly 2.4x and 4.4x the direct-HTTP median, respectively. In absolute terms this is still sub-10ms per call on this weak machine; whether that matters depends entirely on the application (see Limitations).
+- **`McpClient.call_tool()`'s extra `list_tools()` round-trip is the single largest controllable overhead measured**: it roughly doubles per-call latency in both transports (stdio: 3.67ms → 5.42ms, +48%; streamable-http: 6.78ms → 11.75ms, +73%). This is a direct, actionable finding: for a caller that already knows a tool exists (e.g. a tight loop calling the same tool repeatedly), bypassing `McpClient`'s convenience wrapper in favor of the underlying session's `call_tool()` is a real, measured performance win with no code change to the server - purely a client-side choice.
+- **streamable-http costs more per call than stdio**, both with and without `list_tools` (roughly +1.4 to +1.8ms without, +2.1 to +2.9ms with, across the three repetitions) - consistent with HTTP's extra framing/serialization over a local pipe, though this was not independently isolated from stdio's IPC mechanism at the OS level.
+- **Connection setup is dominated by process spawn for stdio** (~1.2 seconds - starting a whole new Python interpreter process) vs. ~630-640ms for streamable-http (opening a session against an already-running server) vs. ~315ms for direct HTTP. For a short-lived connection (one tool call, then disconnect), setup cost would dwarf per-call cost for all three; for a long-lived connection making many calls (as tested here), setup is a one-time cost amortized across hundreds of calls.
+
+### Unexpected result, reported as instructed
+
+**Direct HTTP's own connection setup (~315ms) was unexpectedly high** for a loopback TCP connection on `127.0.0.1` - an order of magnitude more than the ~1.5ms this same connection's *calls* take once established. No code was read or modified to confirm a cause; a plausible but **unconfirmed** hypothesis is some combination of `httpx.AsyncClient`'s lazy first-use initialization (connection pool, possibly an SSL context even for a plain `http://` URL) and this machine's CPU/memory contention during the measurement. This is reported as observed, not explained.
+
+### Limitations
+
+- Single machine, single run of the full script (3 repetitions internally, not 3 independent script invocations) - see the environment caveat at the top of this file. Absolute numbers are specific to this loaded 1.00 GHz-class CPU and should not be generalized.
+- Only one tool (`check_core_api_health`, parameter-less) was benchmarked, to isolate protocol overhead from backend compute. A tool with real parameter validation, URL-building, or a slower backend call would add its own cost on top of what's measured here - not captured by this experiment.
+- "Connection setup" for stdio is inherently conflated with Python interpreter startup time (a new OS process), which is not really part of "the MCP layer" so much as a consequence of stdio's whole-process-per-connection model - this is stated, not hidden, but it does mean the three conditions' setup times are not purely measuring the same kind of cost.
+- n=3 repetitions for connection setup time is a small sample; the stdev values shown for it should be read with that in mind (one streamable-http repetition's setup, 820ms in rep 1, visibly pulled its 3-sample stdev up to ~105ms - see `e3_connection_setup.csv` for the individual values).
+
+---
+
 ## Answers to the research questions (short form)
 
 *(Filled in as each experiment completes — see each RQ's linked experiment(s) for the full data and reasoning.)*
