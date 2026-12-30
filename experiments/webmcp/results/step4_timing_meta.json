@@ -3,5 +3,5 @@
   "n_measured": 500,
   "n_repeats": 3,
   "performance_now_resolution_ms": 0.09999996423721313,
-  "note": "direct and mcp are timed in Python (time.perf_counter()); webmcp and the diagnostic fetch are timed in Chrome (performance.now()) - different language runtimes and clocks. A small cross-path difference must not be attributed to protocol overhead alone. No outliers were dropped; every raw sample and every error is in the CSV."
+  "note": "direct and mcp are timed in Python (time.perf_counter()); webmcp and the diagnostic fetch are timed in Chrome (performance.now()) - different language runtimes and JS/Python engines. Do NOT read the mcp-vs-webmcp comparison as 'the WebMCP protocol is faster/slower than MCP': that would be comparing Python's call stack against Chrome's, not comparing the two protocols on equal footing. The only same-runtime comparison here is webmcp vs. its own diagnostic (both timed in Chrome, both performance.now()) - that isolates executeTool()'s own added cost over a plain fetch. If that difference comes out at or below performance_now_resolution_ms (or even negative), the correct reading is that executeTool()'s overhead is too small for this instrument to resolve, NOT that it has zero or negative cost - a layer cannot take negative time. No outliers were dropped; every raw sample and every error is in the CSV."
 }

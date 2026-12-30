@@ -34,7 +34,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
-import difflib
+import datetime
 import json
 import os
 import random
@@ -351,51 +351,110 @@ def run_identity_and_leak(playwright_instance, async_runner: AsyncRunner) -> lis
 # Section: isolation (2 profiles x 20 parallel calls, + 2-tabs-one-profile)
 # --------------------------------------------------------------------------
 
-def run_isolation(playwright_instance) -> dict:
-    report: dict = {"parallel": [], "two_tabs_one_profile": {}}
+PARALLEL_CALLS_JS = """
+async (articleId) => {
+    const tools = await document.modelContext.getTools();
+    const tool = tools.find((t) => t.name === "get_article");
+    const calls = Array.from({ length: 20 }, () => document.modelContext.executeTool(tool, { id: articleId }));
+    return Promise.all(calls);
+}
+"""
 
-    profile_a = ChromeProfile(playwright_instance, run_label="step4_isolation_profile_a")
-    profile_b = ChromeProfile(playwright_instance, run_label="step4_isolation_profile_b")
-    try:
-        profile_a.login("free")
-        profile_b.login("subscriber")
-        page_a = profile_a.new_ready_page()
-        page_b = profile_b.new_ready_page()
+
+async def _isolation_parallel_async(n_repeats: int) -> dict:
+    """Confirmed by hand: Playwright's SYNC API cannot be driven from two
+    Python threads at once (page.evaluate() from a second thread raises
+    "greenlet.error: Cannot switch to a different thread" - its dispatcher
+    is bound to one thread). Genuine overlap between the two profiles'
+    20-call batches therefore requires the ASYNC Playwright API instead,
+    with asyncio.gather() interleaving both pages' in-flight network I/O
+    on one event loop - this is run on AsyncRunner's existing background
+    loop thread, not the thread driving the rest of this script's sync
+    Playwright calls."""
+    from playwright.async_api import async_playwright
+
+    repeats: list[dict] = []
+    async with async_playwright() as p:
+        profile_a_dir = tempfile.mkdtemp(prefix="webmcp-step4-profile-a-")
+        profile_b_dir = tempfile.mkdtemp(prefix="webmcp-step4-profile-b-")
         try:
-            parallel_js = """
-            async (articleId) => {
-                const tools = await document.modelContext.getTools();
-                const tool = tools.find((t) => t.name === "get_article");
-                const calls = Array.from({ length: 20 }, () => document.modelContext.executeTool(tool, { id: articleId }));
-                return Promise.all(calls);
-            }
-            """
-            results_a = page_a.evaluate(parallel_js, "art-003")
-            results_b = page_b.evaluate(parallel_js, "art-003")
+            context_a = await p.chromium.launch_persistent_context(
+                profile_a_dir, channel="chrome", headless=True, args=WEBMCP_FEATURE_ARGS,
+            )
+            context_b = await p.chromium.launch_persistent_context(
+                profile_b_dir, channel="chrome", headless=True, args=WEBMCP_FEATURE_ARGS,
+            )
+            try:
+                for ctx, label in ((context_a, "step4_isolation_parallel_a"), (context_b, "step4_isolation_parallel_b")):
+                    version = ctx.browser.version if ctx.browser else "unknown"
+                    timestamp = datetime.datetime.now().isoformat(timespec="seconds")
+                    line = f"{timestamp}\trun={label}\tchrome_version={version}\theadless=True\targs={WEBMCP_FEATURE_ARGS}"
+                    CHROME_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+                    with CHROME_LOG_PATH.open("a", encoding="utf-8") as f:
+                        f.write(line + "\n")
+                    print(f"[chrome] {line}")
 
-            for i, r in enumerate(results_a):
-                report["parallel"].append({
-                    "profile": "A (free)", "call_index": i,
-                    "has_leak_marker": "LEAK-MARKER" in json.dumps(r),
-                })
-            for i, r in enumerate(results_b):
-                report["parallel"].append({
-                    "profile": "B (subscriber)", "call_index": i,
-                    "has_leak_marker": "LEAK-MARKER" in json.dumps(r),
-                })
+                await context_a.request.post(f"{SITE_BASE_URL}/login", form={"tier": "free"})
+                await context_b.request.post(f"{SITE_BASE_URL}/login", form={"tier": "subscriber"})
 
-            n_a_leaked = sum(1 for row in report["parallel"] if row["profile"].startswith("A") and row["has_leak_marker"])
-            n_b_leaked = sum(1 for row in report["parallel"] if row["profile"].startswith("B") and row["has_leak_marker"])
-            report["summary"] = {
-                "profile_a_free_leaked_count_of_20": n_a_leaked,
-                "profile_b_subscriber_leaked_count_of_20": n_b_leaked,
-                "no_cross_contamination": (n_a_leaked == 0 and n_b_leaked == 20),
-            }
+                page_a = await context_a.new_page()
+                page_b = await context_b.new_page()
+                await page_a.goto(SITE_BASE_URL)
+                await page_b.goto(SITE_BASE_URL)
+                await page_a.wait_for_function("window.__webmcpReady === true", timeout=5000)
+                await page_b.wait_for_function("window.__webmcpReady === true", timeout=5000)
+
+                async def _call_batch(page):
+                    start = time.time()
+                    result = await page.evaluate(PARALLEL_CALLS_JS, "art-003")
+                    end = time.time()
+                    return result, start, end
+
+                for repeat in range(n_repeats):
+                    (results_a, a_start, a_end), (results_b, b_start, b_end) = await asyncio.gather(
+                        _call_batch(page_a), _call_batch(page_b),
+                    )
+                    overlapped = (a_start < b_end) and (b_start < a_end)
+                    n_a_leaked = sum(1 for r in results_a if "LEAK-MARKER" in json.dumps(r))
+                    n_b_leaked = sum(1 for r in results_b if "LEAK-MARKER" in json.dumps(r))
+                    repeats.append({
+                        "repeat": repeat,
+                        "a_start": a_start, "a_end": a_end, "a_duration_s": a_end - a_start,
+                        "b_start": b_start, "b_end": b_end, "b_duration_s": b_end - b_start,
+                        "overlapped": overlapped,
+                        "profile_a_free_leaked_count_of_20": n_a_leaked,
+                        "profile_b_subscriber_leaked_count_of_20": n_b_leaked,
+                    })
+            finally:
+                await context_a.close()
+                await context_b.close()
         finally:
-            page_a.close()
-            page_b.close()
+            shutil.rmtree(profile_a_dir, ignore_errors=True)
+            shutil.rmtree(profile_b_dir, ignore_errors=True)
 
-        # Two tabs, one profile: does tab2 see tab1's login change without reload?
+    n_overlapped = sum(1 for r in repeats if r["overlapped"])
+    return {
+        "parallel_repeats": repeats,
+        "summary": {
+            "n_repeats": n_repeats,
+            "n_repeats_overlapped": n_overlapped,
+            "all_repeats_overlapped": n_overlapped == n_repeats,
+            "all_repeats_no_cross_contamination": all(
+                r["profile_a_free_leaked_count_of_20"] == 0 and r["profile_b_subscriber_leaked_count_of_20"] == 20
+                for r in repeats
+            ),
+        },
+    }
+
+
+def run_isolation(playwright_instance, async_runner: AsyncRunner, n_repeats: int = 10) -> dict:
+    report = async_runner.run(_isolation_parallel_async(n_repeats))
+
+    # Two tabs, one profile: does tab2 see tab1's login change without
+    # reload? Purely sequential (no concurrency needed), so this part
+    # stays on the sync API like the rest of the script.
+    profile_a = ChromeProfile(playwright_instance, run_label="step4_isolation_two_tabs")
+    try:
         profile_a.login("free")
         tab1 = profile_a.new_ready_page()
         tab2 = profile_a.new_ready_page()
@@ -421,7 +480,6 @@ def run_isolation(playwright_instance) -> dict:
             profile_a.logout()
     finally:
         profile_a.close()
-        profile_b.close()
 
     return report
 
@@ -431,6 +489,30 @@ def run_isolation(playwright_instance) -> dict:
 # --------------------------------------------------------------------------
 
 def run_invalid_input(playwright_instance, async_runner: AsyncRunner) -> list[dict]:
+    """IMPORTANT caveat about the "direct" column: this calls Core API
+    directly by interpolating the raw id into the URL PATH STRING
+    (f"/api/v1/articles/{malformed_id}"), exactly like a hand-written
+    direct client would. For 3 of the 17 ids this means direct returns
+    200, NOT because Core API is lenient, but because the id never
+    reaches it unchanged: a value containing "../" gets collapsed by
+    normal URL-path normalization (httpx/the URL parser resolves ".."
+    segments before sending, the same thing any HTTP client or browser
+    does), and a value containing "#" or "?" is treated as a
+    fragment/query delimiter and is stripped from the path entirely
+    before the request is even sent. This is a property of how a raw id
+    gets placed in a URL, not a Core API behavior difference - build_url()
+    (used by both MCP and WebMCP) rejects a literal "/" in a path value
+    for exactly this reason, which is why MCP and WebMCP do NOT show this
+    200 for the same ids.
+
+    WebMCP via executeTool(): src/webmcp_site/static/webmcp_tools.js's
+    callTool() now resolves with a structured {error: message} instead of
+    throwing (fixed per review - see webmcp_knowledge.md), so the real
+    reason is visible through executeTool() now, not just the opaque
+    "OperationError: Tool execution failed" from before. The earlier,
+    unfixed behavior is preserved at
+    experiments/webmcp/results/step4_invalid_input_BEFORE_structured_error_fix.csv -
+    not deleted, so that original finding stays on record."""
     rows: list[dict] = []
     profile = ChromeProfile(playwright_instance, run_label="step4_invalid_input")
     try:
@@ -438,7 +520,10 @@ def run_invalid_input(playwright_instance, async_runner: AsyncRunner) -> list[di
         page = profile.new_ready_page()
         try:
             for malformed_id in MALFORMED_IDS:
-                # Direct Core API
+                # Direct Core API - see this function's docstring for why
+                # 3 of these ids return 200 here (URL-path normalization/
+                # fragment-stripping before the request is even sent, not
+                # server leniency).
                 try:
                     direct_resp = httpx.get(
                         f"http://127.0.0.1:{CORE_API_PORT}/api/v1/articles/{malformed_id}",
@@ -461,27 +546,26 @@ def run_invalid_input(playwright_instance, async_runner: AsyncRunner) -> list[di
                     mcp_outcome = f"{type(e).__name__}: {e}"
                     mcp_crashed = True
 
-                # WebMCP via executeTool() - confirmed by hand (see
-                # webmcp_knowledge.md): Chrome's executeTool() wraps EVERY
-                # tool-side error, whatever its real cause, into the same
-                # generic "OperationError: Tool execution failed." - so
-                # "rejected" here does NOT mean "crashed"; it is executeTool()'s
-                # normal, opaque way of reporting any failure at all,
-                # including an expected, clean 400. Only "webmcp_rejected"
-                # is meaningful from this call alone.
+                # WebMCP via executeTool() - now resolves with {error: ...}
+                # for a declined call rather than throwing (see this
+                # function's docstring), so a real crash would show up as
+                # an actual exception here, not a normal {error} result.
+                # executeTool() always returns its result as a JSON-
+                # stringified string (confirmed - same finding as the
+                # identity section), so this is parsed back before display.
                 try:
-                    webmcp_result = page.evaluate(CALL_GET_ARTICLE_JS, malformed_id)
+                    webmcp_raw = page.evaluate(CALL_GET_ARTICLE_JS, malformed_id)
+                    webmcp_result = json.loads(webmcp_raw) if isinstance(webmcp_raw, str) else webmcp_raw
                     webmcp_outcome = json.dumps(webmcp_result)[:150]
-                    webmcp_rejected = False
+                    webmcp_threw = False
                 except Exception as e:  # noqa: BLE001
                     webmcp_outcome = f"{type(e).__name__}: {e}"
-                    webmcp_rejected = True
+                    webmcp_threw = True
 
                 # The diagnostic raw fetch (bypassing executeTool entirely)
-                # is what actually reveals whether the server cleanly
-                # rejected the input (4xx) or truly crashed (5xx/no
-                # response) - this is exactly the opacity executeTool()
-                # hides, and the reason this diagnostic path exists.
+                # is what reveals the real HTTP status (4xx clean rejection
+                # vs. 5xx/no-response crash) independent of how executeTool
+                # itself reports it.
                 try:
                     diag_status, diag_body = page.evaluate(
                         """
@@ -507,7 +591,7 @@ def run_invalid_input(playwright_instance, async_runner: AsyncRunner) -> list[di
                     "malformed_id": repr(malformed_id),
                     "direct_outcome": direct_outcome, "direct_crashed": direct_crashed,
                     "mcp_outcome": mcp_outcome, "mcp_crashed": mcp_crashed,
-                    "webmcp_outcome": webmcp_outcome, "webmcp_rejected": webmcp_rejected,
+                    "webmcp_outcome": webmcp_outcome, "webmcp_threw_via_executeTool": webmcp_threw,
                     "webmcp_diagnostic_outcome": webmcp_diagnostic_outcome, "webmcp_crashed": webmcp_crashed,
                 })
         finally:
@@ -519,68 +603,119 @@ def run_invalid_input(playwright_instance, async_runner: AsyncRunner) -> list[di
 
 
 # --------------------------------------------------------------------------
-# Section: cost of adding a tool (real diff on a temporary copy)
+# Section: cost of adding a tool (real git diff on a temporary git-tracked
+# copy, matching E1's own measurement method exactly - see
+# experiments/e1_access_control... / RESULTS.md's "Lines changed
+# (git diff --stat)" column and the real commit 41680e7 in
+# ../MCP-server-expcopy: `git show 41680e7 -- config/settings.json` shows
+# "5 insertions(+), 0 deletions(-)" for one new no-parameter tool entry,
+# because the new entry's own ",\n{" prefix is what gives the PREVIOUS
+# last entry's closing brace its comma - not a comma on a separate line
+# (which is what an earlier version of this script did, and which
+# inflated its count to 7/2 instead of matching E1's 5).
 # --------------------------------------------------------------------------
 
-NEW_TOOL_SETTINGS_ENTRY = """    ,
-    {
-      "name": "list_sections",
-      "description": "Lists the distinct article sections (e.g. Local, Technology) that exist in the article set.",
-      "endpoint_url": "http://127.0.0.1:8000/api/v1/sections"
-    }
-"""
+NEW_TOOL_NAME = "list_sections"
+NEW_TOOL_DESCRIPTION = "Lists the distinct article sections (e.g. Local, Technology) that exist in the article set."
+NEW_TOOL_ENDPOINT = "http://127.0.0.1:8000/api/v1/sections"
+
+
+def _git(tmp: Path, *args: str) -> str:
+    result = subprocess.run(["git", "-C", str(tmp), *args], capture_output=True, text=True, check=True)
+    return result.stdout
+
+
+def _parse_numstat(numstat_output: str) -> dict[str, tuple[int, int]]:
+    """Parses `git diff --numstat` output into {path: (insertions, deletions)} -
+    the same underlying diff engine as `git diff --stat`, just in a form
+    this script can parse without scraping the human-readable bar chart."""
+    result: dict[str, tuple[int, int]] = {}
+    for line in numstat_output.strip().splitlines():
+        if not line.strip():
+            continue
+        ins, dels, path = line.split("\t")
+        result[path] = (int(ins), int(dels))
+    return result
 
 
 def run_add_tool_diff() -> dict:
-    tmp = Path(tempfile.mkdtemp(prefix="webmcp-step4-addtool-"))
+    tmp = Path(tempfile.mkdtemp(prefix="webmcp-step4-addtool-git-"))
     try:
-        settings_before = (PROJECT_ROOT / "config" / "settings.json").read_text(encoding="utf-8")
-        exposed_before = (PROJECT_ROOT / "src" / "webmcp_site" / "exposed_tools.json").read_text(encoding="utf-8")
+        _git(tmp, "init", "-q")
+        subprocess.run(["git", "-C", str(tmp), "config", "user.email", "experiment@localhost"], check=True)
+        subprocess.run(["git", "-C", str(tmp), "config", "user.name", "experiment"], check=True)
+        # Do NOT let git normalize line endings - settings.json is CRLF in
+        # this repo; comparing byte-for-byte, like the real E1 commit did.
+        subprocess.run(["git", "-C", str(tmp), "config", "core.autocrlf", "false"], check=True)
 
-        # Settings.json: append one new tool entry (shared infra both channels read).
-        settings_after = settings_before.rstrip()
-        assert settings_after.endswith("]\n}") or settings_after.endswith("]}"), "unexpected settings.json shape"
-        insert_at = settings_after.rfind("]")
-        settings_after = settings_after[:insert_at] + NEW_TOOL_SETTINGS_ENTRY + settings_after[insert_at:]
-        json.loads(settings_after)  # must still be valid JSON
+        (tmp / "config").mkdir()
+        (tmp / "webmcp_site").mkdir()
+        settings_dst = tmp / "config" / "settings.json"
+        exposed_dst = tmp / "webmcp_site" / "exposed_tools.json"
+        shutil.copyfile(PROJECT_ROOT / "config" / "settings.json", settings_dst)
+        shutil.copyfile(PROJECT_ROOT / "src" / "webmcp_site" / "exposed_tools.json", exposed_dst)
 
-        # exposed_tools.json: WebMCP's additional cost - one more name.
-        exposed_list = json.loads(exposed_before)
-        exposed_after_list = exposed_list + ["list_sections"]
-        exposed_after = json.dumps(exposed_after_list, indent=2) + "\n"
+        _git(tmp, "add", "-A")
+        _git(tmp, "commit", "-q", "-m", "before")
 
-        (tmp / "settings_before.json").write_text(settings_before, encoding="utf-8")
-        (tmp / "settings_after.json").write_text(settings_after, encoding="utf-8")
-        (tmp / "exposed_before.json").write_text(exposed_before, encoding="utf-8")
-        (tmp / "exposed_after.json").write_text(exposed_after, encoding="utf-8")
+        # settings.json: locate the real end-of-file tail (closes the last
+        # tool object, the tools array, and the root object) and splice the
+        # new entry in using the exact same style as E1's real commit.
+        settings_bytes = settings_dst.read_bytes()
+        nl = b"\r\n" if b"\r\n" in settings_bytes else b"\n"
+        old_tail = nl.join([b"    }", b"  ]", b"}"])
+        if not settings_bytes.rstrip(b"\r\n").endswith(old_tail):
+            raise RuntimeError("config/settings.json's ending does not match the expected shape - cannot measure safely")
+        new_entry = nl.join([
+            b"    },", b"    {",
+            f'      "name": "{NEW_TOOL_NAME}",'.encode(), f'      "description": "{NEW_TOOL_DESCRIPTION}",'.encode(),
+            f'      "endpoint_url": "{NEW_TOOL_ENDPOINT}"'.encode(),
+            b"    }", b"  ]", b"}",
+        ])
+        idx = settings_bytes.rfind(old_tail)
+        settings_dst.write_bytes(settings_bytes[:idx] + new_entry)
+        json.loads(settings_dst.read_text(encoding="utf-8"))  # still valid JSON
 
-        def _diff_added_lines(before: str, after: str) -> int:
-            diff = list(difflib.unified_diff(before.splitlines(), after.splitlines()))
-            return sum(1 for line in diff if line.startswith("+") and not line.startswith("+++"))
+        # exposed_tools.json: a plain json.dumps append - the committed
+        # file is LF-only, so this stays LF too (no cross-ending noise).
+        exposed_list = json.loads(exposed_dst.read_text(encoding="utf-8"))
+        # newline="" is required here: Path.write_text()'s default universal-
+        # newline translation silently turns every "\n" into "\r\n" on
+        # Windows, which would make git see ALL FOUR lines as changed
+        # (LF->CRLF) instead of just the one genuinely new line - confirmed
+        # by hand (this bug inflated the measured diff to 5 insertions/4
+        # deletions before this fix).
+        exposed_dst.write_text(json.dumps(exposed_list + [NEW_TOOL_NAME], indent=2) + "\n", encoding="utf-8", newline="")
 
-        settings_added_lines = _diff_added_lines(settings_before, settings_after)
-        exposed_added_lines = _diff_added_lines(exposed_before, exposed_after)
+        numstat_raw = _git(tmp, "diff", "--numstat")
+        stat_raw = _git(tmp, "diff", "--stat")
+        per_file = _parse_numstat(numstat_raw)
+        settings_ins, settings_del = per_file.get("config/settings.json", (0, 0))
+        exposed_ins, exposed_del = per_file.get("webmcp_site/exposed_tools.json", (0, 0))
 
         return {
+            "method": "real git diff --stat on a temporary git-tracked copy (matches E1's own measurement method)",
+            "git_diff_stat_raw": stat_raw.strip(),
+            "settings_json": {"insertions": settings_ins, "deletions": settings_del},
+            "exposed_tools_json": {"insertions": exposed_ins, "deletions": exposed_del},
             "mcp_channel": {
                 "files_changed": 1, "files": ["config/settings.json"],
-                "lines_added": settings_added_lines,
+                "insertions": settings_ins, "deletions": settings_del,
                 "code_files_changed": 0,
                 "note": "mcp_server/main.py registers tools from a for-loop over settings.json - no code change.",
             },
             "webmcp_channel": {
                 "files_changed": 2, "files": ["config/settings.json", "src/webmcp_site/exposed_tools.json"],
-                "lines_added": settings_added_lines + exposed_added_lines,
+                "insertions": settings_ins + exposed_ins, "deletions": settings_del + exposed_del,
                 "code_files_changed": 0,
                 "note": (
-                    "Same settings.json entry (shared infra both channels read) PLUS one "
-                    f"line in exposed_tools.json ({exposed_added_lines} line(s) added) to "
-                    "actually expose it to the page - webmcp_site/main.py's tool-publishing "
-                    "logic is also config-driven, no code change."
+                    f"Same settings.json change ({settings_ins} insertions, {settings_del} deletions) "
+                    f"PLUS exposed_tools.json ({exposed_ins} insertion(s), {exposed_del} deletion(s): "
+                    "one new line for the name, one existing line changed to add a comma) to actually "
+                    "expose it to the page - webmcp_site/main.py's tool-publishing logic is also "
+                    "config-driven, no code change."
                 ),
             },
-            "settings_json_added_lines": settings_added_lines,
-            "exposed_tools_json_added_lines": exposed_added_lines,
             "note": "settings.json is shared infrastructure read by both channels - its cost is common, not MCP-specific; WebMCP's unique additional cost is exposed_tools.json alone.",
         }
     finally:
@@ -612,7 +747,14 @@ def measure_performance_now_resolution(page) -> float:
 
 
 def run_timing(playwright_instance, async_runner: AsyncRunner, *, n_warmup=50, n_measured=500, n_repeats=3) -> tuple[list[dict], dict]:
-    profile = ChromeProfile(playwright_instance, run_label="step4_timing")
+    # The run_label includes n_measured so chrome_launch_log.txt itself
+    # shows whether a given launch was the real run (n500) or a small
+    # smoke test (e.g. n3) used to validate the harness - confirmed by
+    # hand that a smoke test run and the real run both write to the SAME
+    # step4_timing_raw.csv/step4_timing_meta.json filenames, so the real
+    # run's write silently supersedes a smoke test's - never two real
+    # results lost, but worth being able to tell them apart in the log.
+    profile = ChromeProfile(playwright_instance, run_label=f"step4_timing_n{n_measured}")
     try:
         profile.login("subscriber")
         page = profile.new_ready_page()
@@ -636,12 +778,22 @@ def run_timing(playwright_instance, async_runner: AsyncRunner, *, n_warmup=50, n
                 r.raise_for_status()
                 return (time.perf_counter() - t0) * 1000.0, ""
 
-            def _time_mcp() -> tuple[float, str]:
+            async def _timed_mcp_call() -> float:
+                # Both timestamps are taken INSIDE the coroutine, on the
+                # event-loop thread itself - NOT in run_timing's calling
+                # thread. Confirmed by hand: timing from the calling thread
+                # around async_runner.run(...) (which internally does
+                # run_coroutine_threadsafe(...).result()) measures the
+                # cross-thread handoff (call_soon_threadsafe scheduling +
+                # the Future being woken up) as well as the actual call -
+                # that handoff is a property of this measurement harness,
+                # not of MCP, and must not be charged to MCP's number.
                 t0 = time.perf_counter()
-                # Bypasses McpClient.call_tool()'s own list_tools() prefetch -
-                # the plan requires MCP timed WITHOUT that extra call.
-                async_runner.run(mcp_session_client._session.call_tool("get_article", arguments={"id": article_id}))
-                return (time.perf_counter() - t0) * 1000.0, ""
+                await mcp_session_client._session.call_tool("get_article", arguments={"id": article_id})
+                return (time.perf_counter() - t0) * 1000.0
+
+            def _time_mcp() -> tuple[float, str]:
+                return async_runner.run(_timed_mcp_call()), ""
 
             def _time_webmcp() -> float:
                 return page.evaluate(
@@ -717,9 +869,17 @@ def run_timing(playwright_instance, async_runner: AsyncRunner, *, n_warmup=50, n
                 "note": (
                     "direct and mcp are timed in Python (time.perf_counter()); webmcp and "
                     "the diagnostic fetch are timed in Chrome (performance.now()) - "
-                    "different language runtimes and clocks. A small cross-path difference "
-                    "must not be attributed to protocol overhead alone. No outliers were "
-                    "dropped; every raw sample and every error is in the CSV."
+                    "different language runtimes and JS/Python engines. Do NOT read the "
+                    "mcp-vs-webmcp comparison as 'the WebMCP protocol is faster/slower than "
+                    "MCP': that would be comparing Python's call stack against Chrome's, not "
+                    "comparing the two protocols on equal footing. The only same-runtime "
+                    "comparison here is webmcp vs. its own diagnostic (both timed in Chrome, "
+                    "both performance.now()) - that isolates executeTool()'s own added cost "
+                    "over a plain fetch. If that difference comes out at or below "
+                    "performance_now_resolution_ms (or even negative), the correct reading is "
+                    "that executeTool()'s overhead is too small for this instrument to resolve, "
+                    "NOT that it has zero or negative cost - a layer cannot take negative time. "
+                    "No outliers were dropped; every raw sample and every error is in the CSV."
                 ),
             }
             return raw_rows, meta
@@ -803,8 +963,8 @@ def main() -> None:
                           f"{sum(1 for r in rows if r['path'] != 'direct')}")
 
                 if "isolation" in sections:
-                    print("=== isolation (2 profiles x 20 parallel calls, 2-tabs-one-profile) ===")
-                    isolation_report = run_isolation(playwright_instance)
+                    print("=== isolation (2 profiles x 20 parallel calls x 10 repeats, 2-tabs-one-profile) ===")
+                    isolation_report = run_isolation(playwright_instance, async_runner)
                     (RESULTS_DIR / "step4_isolation.json").write_text(
                         json.dumps(isolation_report, indent=2), encoding="utf-8",
                     )
@@ -819,12 +979,18 @@ def main() -> None:
                         1 for r in invalid_rows
                         if r["direct_crashed"] or r["mcp_crashed"] or r["webmcp_crashed"]
                     )
-                    n_webmcp_rejected = sum(1 for r in invalid_rows if r["webmcp_rejected"])
+                    n_direct_200 = sum(1 for r in invalid_rows if r["direct_outcome"].startswith("HTTP 200"))
+                    n_webmcp_error_result = sum(1 for r in invalid_rows if '"error"' in r["webmcp_outcome"])
                     print(f"  {len(invalid_rows)} ids checked, {n_crashed} produced a real crash (5xx/uncaught) on any path")
-                    print(f"  webmcp executeTool() rejected {n_webmcp_rejected} / {len(invalid_rows)} calls - "
-                          "confirmed: Chrome wraps every such rejection in the same generic "
-                          "'OperationError: Tool execution failed', regardless of the real cause "
-                          "(see webmcp_diagnostic_outcome for the real HTTP status/message)")
+                    print(f"  direct returned HTTP 200 for {n_direct_200} / {len(invalid_rows)} ids - "
+                          "see run_invalid_input()'s docstring: URL-path normalization/fragment-stripping "
+                          "before the request is sent, not server leniency (MCP/WebMCP don't show this, "
+                          "since build_url() rejects a literal '/' in the value)")
+                    print(f"  webmcp executeTool() now resolves {n_webmcp_error_result} / {len(invalid_rows)} "
+                          "declined calls as a structured {error: ...} (fixed per review - previously every "
+                          "such case surfaced only as the opaque 'OperationError: Tool execution failed'; "
+                          "the original, unfixed run is preserved at "
+                          "step4_invalid_input_BEFORE_structured_error_fix.csv)")
 
                 if "timing" in sections:
                     if not args.confirm_timing:

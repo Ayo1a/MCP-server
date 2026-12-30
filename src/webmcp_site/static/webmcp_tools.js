@@ -31,7 +31,14 @@
     });
     const body = await response.json();
     if (!response.ok) {
-      throw new Error(body.error || "tool call failed with status " + response.status);
+      // Resolves with a structured {error: message}, instead of throwing -
+      // confirmed by hand (see webmcp_knowledge.md): Chrome's executeTool()
+      // wraps ANY rejection from this function into the same generic
+      // "OperationError: Tool execution failed", hiding the real reason
+      // from the caller. Returning the reason as data (mirroring how an
+      // MCP tool reports an error as text, not as a transport-level
+      // exception) is the only way the real message reaches the caller.
+      return { error: body.error || ("tool call failed with status " + response.status) };
     }
     return body.result;
   }

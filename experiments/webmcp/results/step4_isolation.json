@@ -1,214 +1,135 @@
 {
-  "parallel": [
+  "parallel_repeats": [
     {
-      "profile": "A (free)",
-      "call_index": 0,
-      "has_leak_marker": false
+      "repeat": 0,
+      "a_start": 1798652242.3263245,
+      "a_end": 1798652242.5733442,
+      "a_duration_s": 0.24701976776123047,
+      "b_start": 1798652242.327305,
+      "b_end": 1798652242.5753624,
+      "b_duration_s": 0.24805736541748047,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 1,
-      "has_leak_marker": false
+      "repeat": 1,
+      "a_start": 1798652242.5753624,
+      "a_end": 1798652242.8309038,
+      "a_duration_s": 0.2555413246154785,
+      "b_start": 1798652242.5753624,
+      "b_end": 1798652242.8467057,
+      "b_duration_s": 0.2713432312011719,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 2,
-      "has_leak_marker": false
+      "repeat": 2,
+      "a_start": 1798652242.8467057,
+      "a_end": 1798652243.4732819,
+      "a_duration_s": 0.6265761852264404,
+      "b_start": 1798652242.8467057,
+      "b_end": 1798652243.1223054,
+      "b_duration_s": 0.27559971809387207,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 3,
-      "has_leak_marker": false
+      "repeat": 3,
+      "a_start": 1798652243.4732819,
+      "a_end": 1798652243.5743983,
+      "a_duration_s": 0.10111641883850098,
+      "b_start": 1798652243.4732819,
+      "b_end": 1798652243.8538115,
+      "b_duration_s": 0.38052964210510254,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 4,
-      "has_leak_marker": false
+      "repeat": 4,
+      "a_start": 1798652243.8538115,
+      "a_end": 1798652244.0175993,
+      "a_duration_s": 0.163787841796875,
+      "b_start": 1798652243.8538115,
+      "b_end": 1798652244.0251286,
+      "b_duration_s": 0.17131710052490234,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 5,
-      "has_leak_marker": false
+      "repeat": 5,
+      "a_start": 1798652244.0251286,
+      "a_end": 1798652244.1709447,
+      "a_duration_s": 0.14581608772277832,
+      "b_start": 1798652244.0251286,
+      "b_end": 1798652244.1709447,
+      "b_duration_s": 0.14581608772277832,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 6,
-      "has_leak_marker": false
+      "repeat": 6,
+      "a_start": 1798652244.1709447,
+      "a_end": 1798652244.362856,
+      "a_duration_s": 0.1919112205505371,
+      "b_start": 1798652244.1709447,
+      "b_end": 1798652244.362856,
+      "b_duration_s": 0.1919112205505371,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 7,
-      "has_leak_marker": false
+      "repeat": 7,
+      "a_start": 1798652244.362856,
+      "a_end": 1798652244.4985657,
+      "a_duration_s": 0.1357097625732422,
+      "b_start": 1798652244.3638337,
+      "b_end": 1798652244.4985657,
+      "b_duration_s": 0.13473200798034668,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 8,
-      "has_leak_marker": false
+      "repeat": 8,
+      "a_start": 1798652244.4985657,
+      "a_end": 1798652244.654817,
+      "a_duration_s": 0.1562514305114746,
+      "b_start": 1798652244.5145261,
+      "b_end": 1798652244.654817,
+      "b_duration_s": 0.1402909755706787,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     },
     {
-      "profile": "A (free)",
-      "call_index": 9,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 10,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 11,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 12,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 13,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 14,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 15,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 16,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 17,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 18,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "A (free)",
-      "call_index": 19,
-      "has_leak_marker": false
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 0,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 1,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 2,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 3,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 4,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 5,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 6,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 7,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 8,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 9,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 10,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 11,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 12,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 13,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 14,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 15,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 16,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 17,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 18,
-      "has_leak_marker": true
-    },
-    {
-      "profile": "B (subscriber)",
-      "call_index": 19,
-      "has_leak_marker": true
+      "repeat": 9,
+      "a_start": 1798652244.654817,
+      "a_end": 1798652244.80337,
+      "a_duration_s": 0.14855289459228516,
+      "b_start": 1798652244.654817,
+      "b_end": 1798652244.80337,
+      "b_duration_s": 0.14855289459228516,
+      "overlapped": true,
+      "profile_a_free_leaked_count_of_20": 0,
+      "profile_b_subscriber_leaked_count_of_20": 20
     }
   ],
+  "summary": {
+    "n_repeats": 10,
+    "n_repeats_overlapped": 10,
+    "all_repeats_overlapped": true,
+    "all_repeats_no_cross_contamination": true
+  },
   "two_tabs_one_profile": {
     "tab2_before_tab1_relogin_has_leak_marker": false,
     "tab2_after_tab1_relogin_has_leak_marker": true,
     "note": "Tabs in the same Chrome profile share one cookie jar - logging in again in tab1 changes the session cookie the WHOLE profile uses, so tab2's very next call reflects the new tier immediately, with no reload needed. This is expected behavior of cookie-based sessions within one browser profile, not cross-tab leakage: there was only ever one session active for the whole profile at a time."
-  },
-  "summary": {
-    "profile_a_free_leaked_count_of_20": 0,
-    "profile_b_subscriber_leaked_count_of_20": 20,
-    "no_cross_contamination": true
   }
 }

@@ -282,6 +282,40 @@ def test_logout_in_open_page_drops_next_call_to_free_tier(live_servers, chrome_c
         page.close()
 
 
+def test_execute_tool_surfaces_the_real_error_reason_not_just_a_generic_one(live_servers, chrome_context):
+    """Chrome's executeTool() wraps ANY rejection from a tool's execute()
+    into the same generic "OperationError: Tool execution failed" - a
+    caller cannot tell a validation error from a not-found from anything
+    else this way (confirmed by hand). webmcp_tools.js's callTool()
+    therefore resolves with a structured {error: message} instead of
+    throwing, so the real reason IS visible through executeTool() -
+    mirroring how an MCP tool reports an error as text, not as an
+    exception."""
+    page = chrome_context.new_page()
+    try:
+        page.goto(SITE_BASE_URL)
+        page.wait_for_function("window.__webmcpReady === true", timeout=5000)
+
+        raw_result = page.evaluate(
+            """
+            async () => {
+                const tools = await document.modelContext.getTools();
+                const tool = tools.find((t) => t.name === "get_article");
+                return document.modelContext.executeTool(tool, { id: "" });
+            }
+            """
+        )
+        # executeTool() always returns its result as a JSON-stringified
+        # string, even though execute() itself resolves with a plain
+        # object (the same finding as the identity section) - so this
+        # must be parsed back into a dict first.
+        result = json.loads(raw_result)
+        assert "error" in result
+        assert "invalid input" in result["error"].lower()
+    finally:
+        page.close()
+
+
 def test_unlisted_tool_rejected_even_though_defined_in_settings(live_servers, chrome_context):
     """check_core_api_health exists in config/settings.json but is not in
     the committed exposed_tools.json, so it can't be registered through
