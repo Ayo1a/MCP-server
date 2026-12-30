@@ -1,54 +1,106 @@
-# Where the API key is stored in the MCP channel (per client tested)
+# Where the API key is stored in the MCP channel (per client)
 
 Part of step 4's "key exposure" comparison row: WebMCP's key never
 reaches the browser (verified by the automated tests in
 `tests/test_webmcp_site.py` / `tests/test_webmcp_tools_browser.py`).
-This file describes the equivalent fact for the MCP channel - read
-directly from each `src/mcp_sdk/launcher/wire_<client>.py` (and the two
-library integrations under `src/mcp_sdk/integrations/`), not assumed.
+This file describes the equivalent fact for the MCP channel, separating
+two different things for each client:
 
-## stdio transport (1 of 9 clients): Claude Desktop
+- **At rest** - where the key sits when nothing is running (a file, an
+  OS keychain, nowhere at all because it's never persisted).
+- **Delivery** - the mechanism that gets it from there into the actual
+  request/process (an environment variable, an HTTP header, ...). An
+  environment variable is usually delivery, not storage - the review
+  that produced this file caught exactly that conflation for Claude
+  Desktop, corrected below.
 
-Claude Desktop spawns `mcp_server` itself as a subprocess. The key is
-stored as the `MCP_API_KEY` environment variable **on the `mcp_server`
-process itself** - `wire_claude_desktop.py` writes it into the
-generated `mcp_config.env` as `${user_config.demo_api_key}`, and
-`mcp_server/main.py`'s `_resolve_key()` reads it directly from its own
-process environment for stdio connections (`os.environ.get("MCP_API_KEY")`).
-One connection per process, so this is safe for stdio specifically -
-`mcp_sdk/client.py`'s own docstring states this is NOT used as an HTTP
-fallback for exactly this reason (it would leak across connections if
-it were).
+Every row is read from `docs/research/client_connection_matrix.md`
+(the project's own authoritative, already-verified record - not
+re-derived or guessed here) and, for Claude Desktop, cross-checked
+directly against `manifest.json` and `wire_claude_desktop.py`'s own
+docstring.
 
-## streamable-http transport (8 of 9 clients): Cursor, Gemini CLI, Goose, LibreChat, VS Code, n8n, LangChain, LlamaIndex
+## Verification status - corrected
 
-For every one of these, the key is **never** present in `mcp_server`'s
-own environment. Each client instead holds the key as an environment
-variable on **its own** process and forwards it fresh as an
-`X-API-Key` HTTP header on every request; `mcp_server`'s `_resolve_key()`
-reads it per-request from `ctx.request_context.request.headers`, never
-from a shared/global value - so one connection's key can never leak
-into another connection's request.
+Of the 9 MCP clients this project wires up, only **4 were verified
+end-to-end with both the free and subscriber demo keys, through a real
+manual run of the actual installed app**: **Cursor, Goose, Claude
+Desktop, and LangChain** (`docs/research/client_connection_matrix.md`
+line 7, with manual-run transcripts and screenshots linked per client
+below). **LlamaIndex** was verified live, but through its adapter
+directly in an automated run, not a manual chat session with the
+installed app. **VS Code, Gemini CLI, LibreChat, and n8n remain
+"documented, not verified"** - their key mechanism is read correctly
+from each client's own documentation and this project's config-writing
+code agrees with it, but no real run through the installed app has
+confirmed it end-to-end. This file does **not** call all 9 "tested" -
+only those 4 (plus LlamaIndex's automated verification) have real
+evidence behind them.
 
-| Client | Where the key lives before the request | How it becomes the header |
+## Claude Desktop - storage corrected (at rest vs. delivery)
+
+**At rest**: the key is typed once into Claude Desktop's own extension
+settings UI when installing/configuring the MCPB extension, and Claude
+Desktop stores it itself in the OS's secret storage (Windows Credential
+Manager on this machine) - confirmed against `manifest.json`, which
+declares the field `sensitive: true`:
+
+```json
+"user_config": {
+  "demo_api_key": {
+    "type": "string",
+    "sensitive": true,
+    "required": false
+  }
+}
+```
+
+`sensitive: true` is Claude Desktop's own documented MCPB mechanism for
+secrets - it is what causes Claude Desktop to keep the value in the OS
+keychain rather than in the manifest or any plaintext config file. This
+project's `wire_claude_desktop.py` never sees or stores the actual key
+value; it only prints it once so the user has something to paste.
+
+**Delivery**: at launch, Claude Desktop reads the key back out of its
+own keychain and substitutes it into the `mcp_config.env` entry
+`"MCP_API_KEY": "${user_config.demo_api_key}"` (also in `manifest.json`),
+so the spawned `mcp_server` subprocess receives it as a plain
+`MCP_API_KEY` environment variable - this is the delivery step, not
+where the key is stored. `mcp_server/main.py`'s `_resolve_key()` reads
+it from that subprocess's own environment (stdio path).
+
+The earlier version of this file described only the environment
+variable and called that "where the key is stored" - that conflated
+delivery with at-rest storage. Fixed here.
+
+## The other 8 clients: at rest vs. delivery, from client_connection_matrix.md
+
+| Client | At rest | Delivery |
 |---|---|---|
-| Cursor | `MCP_API_KEY` env var on Cursor's own process (`wire_cursor.py`: `env = {**os.environ, API_KEY_ENV_VAR: api_key}`) | Cursor's own config declares `"headers": {"X-API-Key": "${env:MCP_API_KEY}"}` |
-| Gemini CLI | `MCP_API_KEY` env var on Gemini CLI's own process (`wire_gemini_cli.py`) | its settings entry declares `"headers": {"X-API-Key": "${MCP_API_KEY}"}` |
-| Goose | `MCP_API_KEY` env var on Goose's own process (`wire_goose.py`) | its extension config declares the same `"${MCP_API_KEY}"` header, listed under `env_keys` |
-| LibreChat | `MCP_API_KEY` env var on the LibreChat container's environment (`wire_librechat.py`) | `librechat.yaml`'s server entry declares `"headers": {"X-API-Key": "${MCP_API_KEY}"}` |
-| VS Code | the key is typed into VS Code's own secret `inputs` prompt at connect time (`wire_vscode.py`) | its `mcp.json` entry declares `"headers": {"X-API-Key": "${input:...}"}` |
-| n8n | entered manually into n8n's own UI (n8n has no git-tracked MCP config at all - see E1's finding of 0 connection fields) | n8n's HTTP Request / MCP node sends it as the `X-API-Key` header |
-| LangChain (library) | `MCP_DEMO_API_KEY` env var read by this project's own setup script (`wire_langchain.py`) | `src/mcp_sdk/integrations/langchain.py`: `connection["headers"] = {"X-API-Key": api_key}` |
-| LlamaIndex (library) | `MCP_DEMO_API_KEY` env var read by this project's own setup script (`wire_llamaindex.py`) | `src/mcp_sdk/integrations/llamaindex.py`: `headers = {"X-API-Key": api_key}`, passed to `BasicMCPClient(url, headers=headers)` |
+| Cursor | **Nowhere persisted.** Only ever an env var for the one `cursor` process the launcher spawns - starting Cursor any other way has no key at all. | `X-API-Key` header, value `${env:MCP_API_KEY}` declared in `<workspace>/.cursor/mcp.json` |
+| VS Code | **VS Code's own secret storage** (not git-tracked) - the user pastes the key once into VS Code's own prompt the first time it connects. | `X-API-Key` header, `${input:mcpApiKey}` declared in `<workspace>/.vscode/mcp.json` |
+| Gemini CLI | **Nowhere persisted.** Only an env var for the one `npx @google/gemini-cli` process the launcher spawns. | `X-API-Key` header, `${MCP_API_KEY}` in `<workspace>/.gemini/settings.json` |
+| Goose | **Nowhere persisted.** Only an env var for the one `goose session` process the launcher spawns. | `X-API-Key` header, `${MCP_API_KEY}` in `config.yaml`'s `headers` + `env_keys` |
+| LibreChat | **Nowhere persisted** by this project - only present in the environment of the one `docker compose up` subprocess the launcher runs; a plain `docker compose up` run outside the launcher has neither. | `X-API-Key` header, `${MCP_API_KEY}` in `librechat.yaml`; a placeholder only (no literal secret) in `docker-compose.override.yml` |
+| n8n | **n8n's own encrypted credential store** - entered by hand into n8n's UI as a "Header Auth" credential; this project has no launcher-side mechanism for it at all. | n8n sends it as the header its own credential object specifies |
+| LangChain (library) | **Not stored anywhere.** Forwarded once via the `MCP_DEMO_API_KEY` env var set only for that one foreground `setup_langchain.py` subprocess. | Passed directly as a Python call argument to `mcp_sdk.integrations.langchain.get_langchain_tools(url, api_key=...)` → `X-API-Key` header - no config file involved |
+| LlamaIndex (library) | **Not stored anywhere.** Same shape as LangChain - env var for one foreground subprocess only. | Passed directly to `mcp_sdk.integrations.llamaindex.get_llamaindex_tools(url, api_key=...)` → `BasicMCPClient(url, headers=...)` → `X-API-Key` header |
 
 ## Summary
 
-- Exactly one tested client (Claude Desktop) ever puts the key into
-  `mcp_server`'s own process environment - and only because it also
-  spawns that exact process itself (stdio, one caller per process).
-- The other eight hold the key only on their own process/runtime and
-  send it fresh as a per-request `X-API-Key` header over loopback HTTP;
-  `mcp_server` itself never stores any client's key anywhere persistent.
+- Across all 9 clients, `mcp_server` itself **never** stores any
+  client's key anywhere persistent - every connection's key lives only
+  in that one request's `X-API-Key` header (streamable-http, 8 of 9
+  clients) or that one spawned process's environment (stdio, Claude
+  Desktop only), read fresh by `_resolve_key()` each time.
+- Only two clients persist the key anywhere **at rest** at all: Claude
+  Desktop (OS keychain, written by Claude Desktop itself) and VS Code
+  (VS Code's own secret storage). n8n's credential store is also at-rest
+  storage, but it is n8n's own mechanism, entirely outside this
+  project's launcher. The remaining six clients never persist the key
+  anywhere - it exists only for the lifetime of one subprocess the
+  launcher itself spawns, and has to be re-supplied the next time.
 - Contrast with WebMCP: the key lives in `webmcp_site`'s in-memory
-  `SESSIONS` dict, keyed by a random session id; the browser holds only
-  that session cookie, never the key itself, in any of the 9 cases.
+  `SESSIONS` dict (not persisted at rest anywhere either), keyed by a
+  random session id; the browser holds only that session cookie, never
+  the key itself.

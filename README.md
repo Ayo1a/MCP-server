@@ -2,7 +2,7 @@
 
 This document is the single source of truth for the project's architecture, directory structure, and current state. It is designed to quickly bring a reader (human or AI assistant) up to speed.
 
-**What this project demonstrates:** a config-driven MCP ("Model Context Protocol") layer that lets several different AI tools (Cursor, VS Code, Goose, Claude Desktop, Gemini CLI, n8n, LibreChat, plus the LangChain/LlamaIndex libraries) connect to the same backend data, including data that is *gated* — some of it requires a subscriber-tier key, the rest is free. Adding a new tool is a one-line JSON edit, never a code change.
+**What this project demonstrates:** a config-driven MCP ("Model Context Protocol") layer that lets several different AI tools (Cursor, VS Code, Goose, Claude Desktop, Gemini CLI, n8n, LibreChat, plus the LangChain/LlamaIndex libraries) connect to the same backend data, including data that is *gated* — some of it requires a subscriber-tier key, the rest is free. Adding a new tool is a one-line JSON edit, never a code change. A second, separate channel — **WebMCP**, a draft browser API behind an experimental Chrome flag — is also implemented and compared against MCP on the same backend; see the "WebMCP channel" section below.
 
 ---
 
@@ -48,6 +48,8 @@ MCP-SERVER/
 │       ├── findings.md               # One dated entry per problem found, proven vs. likely-cause-only
 │       ├── client_connection_matrix.md  # Current, authoritative per-client status (supersedes client_verification.md below)
 │       ├── client_verification.md    # An earlier snapshot - see the note at its top
+│       ├── webmcp_plan.md            # Approved plan for the WebMCP channel + comparison (steps 1-5)
+│       ├── webmcp_knowledge.md       # WebMCP background, design decisions, and the final results (section 9)
 │       ├── manual_runs/              # Real manual client-run transcripts
 │       ├── screenshots/              # Real screenshots backing the manual runs
 │       └── test_results/             # Dated, hashed pytest + JUnit evidence for every test run
@@ -55,6 +57,10 @@ MCP-SERVER/
 ├── experiments/               # M.Sc. results-chapter experiments (separate from the gated-access demo itself)
 │   ├── RESULTS.md             # Full write-up: setup, results, charts, interpretation, limitations per experiment
 │   ├── e1_*.py … e6_*.py      # One script per experiment (E1 integration effort … E6 ablation)
+│   ├── webmcp/                 # WebMCP vs. MCP channel comparison (E7 in RESULTS.md - supplementary, outside the 5 RQs)
+│   │   ├── step4_comparison.py  # One script, one command - identity/leak/isolation/invalid-input/add-tool/timing
+│   │   ├── chrome_launch.py     # Shared real-Chrome launch config (temp profile only, never the personal one)
+│   │   └── results/              # CSV/JSON output, incl. explicitly-named superseded/before-fix runs (kept, not deleted)
 │   ├── results/                # Raw CSV output per experiment
 │   └── figures/                 # PNG charts per experiment
 │
@@ -66,7 +72,7 @@ MCP-SERVER/
 │   ├── setup_langchain.py
 │   └── setup_librechat.py
 │
-├── tests/                     # pytest suite - 184 tests across 16 files (see "Tests" below)
+├── tests/                     # pytest suite - 216 tests across 19 files (see "Tests" below)
 │   ├── test_detect.py
 │   ├── test_thin_wrappers.py
 │   ├── test_core_api_gating.py          # Real HTTP tests against core_api_mock's gating
@@ -82,13 +88,23 @@ MCP-SERVER/
 │   ├── test_wire_librechat.py
 │   ├── test_wire_llamaindex.py
 │   ├── test_wire_n8n.py
-│   └── test_wire_vscode.py
+│   ├── test_wire_vscode.py
+│   ├── test_webmcp_playwright.py        # Real Chrome registers/calls one WebMCP tool (step 1)
+│   ├── test_webmcp_site.py              # Real end-to-end tests of webmcp_site itself (step 2)
+│   ├── test_webmcp_tools_browser.py     # Real Chrome: tool registration/calling, Origin checks (step 3)
+│   └── webmcp_fixtures/                 # Static HTML fixtures served over real HTTP for the above
 │
 └── src/
     │
     ├── core_api_mock/        # Mock internal Core API (FastAPI) — port 8000. Where gating is actually enforced.
     │   ├── main.py            # 5 real endpoints + the one gating check (_resolve_tier) and key_status classification
     │   └── articles.json      # 30 invented articles, half free / half subscriber-only
+    │
+    ├── webmcp_site/           # WebMCP demo site (FastAPI) — port 8080. Free/subscriber login, tool registration.
+    │   ├── main.py             # Login/logout, article pages, GET /api/tools, POST /api/tools/call
+    │   ├── exposed_tools.json  # Which of config/settings.json's tools this site may publish/call at all
+    │   ├── templates/          # Jinja2 templates, auto-escaped (no |safe anywhere)
+    │   └── static/webmcp_tools.js  # The one file using document.modelContext
     │
     ├── mcp_server/            # Outer wrapper MCP server (FastMCP) — port 9000 / stdio
     │   └── main.py            # Loads config/settings.json, registers one tool per entry — no hardcoded tool functions
@@ -215,27 +231,86 @@ Then either run the launcher, or follow the relevant `docs/setup_<client>.md` gu
 
 ---
 
+## 🌐 WebMCP Channel (experimental)
+
+A second, independent channel to the same gated data, alongside the MCP server above: **WebMCP**, a draft browser API (`document.modelContext`, behind Chrome's `--enable-features=WebMCP` experimental flag) that lets a page register tools directly, instead of going through a separate MCP server process.
+
+- **`src/webmcp_site/`** (port 8080) — a small FastAPI site: free/subscriber login (no password, a demo), article list/detail pages, and the two endpoints that publish/run tools: `GET /api/tools` (name/description/input-schema only — never an internal URL) and `POST /api/tools/call` (one endpoint for every tool call; rejects a tool not in `exposed_tools.json`, a foreign or missing `Origin`, and any input field a tool's own schema doesn't declare). The API key lives only in the server's in-memory session store — the browser gets a random session cookie, never the key.
+- **`src/webmcp_site/static/webmcp_tools.js`** — the one file where `document.modelContext` is used; no-ops if the API is absent, so the site works as an ordinary page without it.
+- It reuses exactly one function from `mcp_server` (`build_url`, for input validation) and reads the same `config/settings.json` tool definitions — `config/settings.json`, `src/core_api_mock`, `src/mcp_server`, and `src/mcp_sdk` were never modified for this work.
+- Compared against the MCP channel in `experiments/webmcp/step4_comparison.py` (identity, leak/key-exposure, isolation, invalid input, response time, and the cost of adding a tool) — see `docs/research/webmcp_knowledge.md` section 9 for the full results, conclusion, and limitations (no AI agent used, only Chrome tested, WebMCP is a draft behind a flag, MCP/WebMCP timed from different runtimes), and `experiments/RESULTS.md`'s **E7** for the same write-up in the M.Sc. results-chapter format.
+
+```powershell
+venv\Scripts\python.exe -m pip install -e ".[webmcp]"   # playwright (package only, no browser download) + fastapi/uvicorn/jinja2/python-multipart
+venv\Scripts\python.exe src\webmcp_site\main.py           # with core_api_mock also running (see "Running Locally")
+```
+
+---
+
 ## ✅ Tests
 
-A `pytest` suite under `tests/` covers `src/mcp_sdk`, `src/mcp_server`, and `src/core_api_mock`: **184 tests across 16 files** (dated, hashed evidence for every full run is saved in `docs/research/test_results/`).
+A `pytest` suite under `tests/` covers `src/mcp_sdk`, `src/mcp_server`, `src/core_api_mock`, and `src/webmcp_site`: **216 tests across 19 files** (dated, hashed evidence for every full run is saved in `docs/research/test_results/`).
 
 ```powershell
 venv\Scripts\python.exe -m pip install -e ".[dev]"
 venv\Scripts\python.exe -m pytest
 ```
 
-Some tests (`test_mcp_client_gating_e2e.py`, `test_integrations_e2e.py`, `test_core_api_gating.py`) start real `core_api_mock`/`mcp_server` subprocesses and are **skipped, not failed**, if ports 8000/9000 are already in use by something else — a complete run (0 skipped) needs those ports free first.
+Some tests (`test_mcp_client_gating_e2e.py`, `test_integrations_e2e.py`, `test_core_api_gating.py`, `test_webmcp_site.py`, `test_webmcp_tools_browser.py`) start real `core_api_mock`/`mcp_server`/`webmcp_site` subprocesses and are **skipped, not failed**, if ports 8000/8080/9000 are already in use by something else — a complete run (0 skipped) needs those ports free first. The WebMCP browser tests (`test_webmcp_playwright.py`, `test_webmcp_tools_browser.py`) additionally need the `webmcp` extra installed and a real installed Chrome — unlike the port check, **these FAIL rather than skip** if Chrome or Playwright isn't available.
 
 Coverage includes:
 - `detect.py` contracts, idempotency/`--dry-run`/fail-fast behavior for every `wire_<client>.py`, and runtime-only secret injection (credentials land only in a subprocess's `env`, never written to disk or left in `os.environ` afterward) — all isolated via `tmp_path`/`monkeypatch`, never touching a real system file or launching a real interactive session.
 - Real, end-to-end gated-access tests over both transports: free/subscriber/no-key/unknown-key, path-traversal and malformed-id rejection, an undeclared extra tool argument never changing the resolved tier, `key_status` correctness, and concurrent different-key connections never crossing over.
 - The two library integration adapters (`get_langchain_tools`/`get_llamaindex_tools`) against a real running server.
+- WebMCP, through the real installed Chrome (temporary profile only): tool registration from `config/settings.json`, free/subscriber access via `executeTool()`, a real cross-origin and a real missing-`Origin` POST both rejected, and that the key/internal URLs never reach the page, storage, cookies, or traffic.
 
 ---
 
 ## 🧪 Experiments (M.Sc. results chapter)
 
-`experiments/` holds a separate set of measured experiments answering the thesis's research questions (integration effort, access-control coverage, performance cost, scaling, a theoretical backend-replacement analysis, and a component ablation) — see `experiments/RESULTS.md` for the full write-up, including which numbers are measured vs. calculated, charts, and stated limitations. These experiments that needed to modify code ran in separate copies of this project outside it, never in this repository's own `src/`/`config/`/`scripts/`/`tests/`.
+`experiments/` holds a separate set of measured experiments answering the thesis's research questions (integration effort, access-control coverage, performance cost, scaling, a theoretical backend-replacement analysis, and a component ablation), plus a supplementary WebMCP-vs-MCP comparison outside the 5 research questions — see `experiments/RESULTS.md` for the full write-up, including which numbers are measured vs. calculated, charts, and stated limitations. These experiments that needed to modify code ran in separate copies of this project outside it, never in this repository's own `src/`/`config/`/`scripts/`/`tests/`.
+
+---
+
+## 🔎 How to Review This Project
+
+What's needed depends on how deep the review goes:
+
+| To... | You need | Windows commands |
+|---|---|---|
+| Read the code, results, and test evidence | A browser only | Open the repository in GitHub (or any file viewer) — nothing to install |
+| Run the 216 tests | Windows, Python, and the already-installed Chrome browser | See below |
+| Run the experiments | Same as above (Windows, Python, installed Chrome) | See below |
+| Run the LangChain / LlamaIndex demos | The above, **plus your own Gemini API key** (free tier works) | `venv\Scripts\python.exe scripts\setup_langchain.py` (or `setup_llamaindex.py`) — prompts for the Gemini key itself |
+| Run Goose, Cursor, or Claude Desktop live | The above, **plus that tool itself already installed** on the machine | `venv\Scripts\python.exe -m mcp_sdk.launcher` — pick the matching entry |
+
+**Run the 216 tests** (verified in a fresh clone, 2026-12-30 - see note below). This project's `feature/webmcp` branch (where this work lives) has not been pushed to GitHub yet - clone it from a local copy, or from GitHub's `dev` branch once merged:
+
+```powershell
+git clone <path-or-URL-to-this-repo> --branch feature/webmcp MCP-server-review
+cd MCP-server-review
+py -3.12 -m venv venv
+venv\Scripts\python.exe -m pip install --upgrade pip
+venv\Scripts\python.exe -m pip install -e ".[dev]"
+venv\Scripts\python.exe -m pip install -r requirements.txt
+venv\Scripts\python.exe -m pip install -e ".[webmcp]"
+venv\Scripts\python.exe -m pytest
+```
+
+Expected: `216 passed, 0 skipped`. Ports 8000, 8080, and 9000 must be free first.
+
+**Run the experiments** (same prerequisites as above):
+
+```powershell
+venv\Scripts\python.exe experiments\webmcp\step4_comparison.py --sections identity,leak,isolation,invalid,addtool
+venv\Scripts\python.exe experiments\webmcp\step4_comparison.py --sections timing --confirm-timing
+```
+
+E1, E2's baseline, E4, and E6 need their own separate copies of this project outside it (per the methodology in `experiments/RESULTS.md`) - running them in this repository's own working copy is not supported and would contradict that methodology.
+
+**Note on the first command above**: `python -m venv venv` failed on this machine (`venv\Scripts\python.exe` was never created - a non-Windows Python, e.g. an MSYS2/UCRT64 one, took priority on `PATH`); `py -3.12 -m venv venv` worked. This was found by actually running the commands in a fresh sibling clone (`MCP-server-review-check`) during this review, not assumed - see the Installation section above, which already carried this exact fallback.
+
+**Also found during this same check, not yet fixed (documentation only - see `experiments/RESULTS.md`'s E7 limitations)**: on a machine where git's global `core.autocrlf` is `true`, a fresh `git clone` silently converts `src/webmcp_site/exposed_tools.json`'s committed LF line endings to CRLF on checkout (its sibling `config/settings.json` is unaffected, since that file is already committed as CRLF) - this does not affect the application at all (JSON parsing doesn't care about line endings), but it does change the exact insertion/deletion counts `experiments/webmcp/step4_comparison.py`'s add-a-tool measurement reports for `exposed_tools.json` specifically (2/1 vs. 5/4), depending on the reviewer's own git configuration.
 
 ---
 

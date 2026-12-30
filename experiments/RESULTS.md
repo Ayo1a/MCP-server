@@ -5,7 +5,7 @@ M.Sc. results chapter experiments for the research question: **How, and to what 
 
 This file is written incrementally as each experiment completes. Every number in it is either **measured** (produced by a script in this folder, with its CSV in `experiments/results/` and, where applicable, a chart in `experiments/figures/`) or explicitly marked **calculated** (derived by a stated formula from measured numbers) or **not measured** (E5, and anything an experiment could not produce — with the reason given). Nothing in this file is estimated, invented, or smoothed.
 
-Two related questions are explicitly **out of scope for this file**, per instruction: what each AI platform requires, and a comparison with WebMCP.
+One related question is explicitly **out of scope for this file**, per instruction: what each AI platform requires (see `docs/research/client_connection_matrix.md` instead). A WebMCP comparison was originally out of scope here too, but was later added as its own supplementary section (outside the 5 original research questions) once that work was approved separately - see **E7** below.
 
 ---
 
@@ -361,6 +361,63 @@ Full data: `experiments/results/e6_ablation.csv`, `experiments/results/e6_shared
 - Each component was tested with one targeted check, not an exhaustive test suite - "broke as expected" means the specific, predicted failure mode was observed, not that every possible consequence of removing that component was explored.
 - Components were ablated one at a time, never in combination - interaction effects between removed components (e.g. does removing both access control *and* path validation together behave differently than either alone?) were not tested.
 - The shared-HTTP-client result above is a real limitation of what this specific re-test could show this session, not a claim that the historical finding was wrong - see E2 and `docs/research/findings.md` #6 for the actual evidence that this failure mode is real.
+
+---
+
+## E7. WebMCP channel comparison (supplementary - outside the 5 research questions)
+
+**Question:** when does a content provider need an MCP server, and when does WebMCP on its own site suffice? Approved separately from the 5 RQs above, after E1-E6 were complete - see `docs/research/webmcp_plan.md` / `webmcp_knowledge.md` for the full design and background.
+
+**Setup:** `experiments/webmcp/step4_comparison.py`, one command, every section against real subprocesses (`core_api_mock`, `mcp_server` over streamable-http, the new `webmcp_site`) and the real installed Chrome 159 (`--enable-features=WebMCP`, temporary profile only). No AI agent involved anywhere in this comparison - it tests the channel, not whether an agent picks the right tool.
+
+### Result - identity and leak (30 articles x free/subscriber x 3 paths = 180 rows)
+
+0 field mismatches vs. the direct Core API reference, after parsing each path's own wire format (MCP's `key: value` text; WebMCP's JSON-stringified `executeTool()` result) back into a dict. 0 `LEAK-MARKER` for the free tier on all 3 paths; 15/15 (positive control) for the subscriber tier on all 3 paths. Full data: `experiments/webmcp/results/step4_identity_and_leak.csv`.
+
+### Result - key exposure
+
+The key never appears in the page, cookies, storage, or browser traffic in WebMCP (automated tests + this comparison). For MCP, `experiments/webmcp/results/step4_mcp_key_storage.md` separates where the key is stored **at rest** from how it is **delivered**, per client - of the 9 MCP clients this project wires, only 4 (Cursor, Goose, Claude Desktop, LangChain) were verified end-to-end with both demo keys through the real installed app; LlamaIndex was verified live but via its adapter, not a manual run; the remaining 4 are documented, not verified (see `docs/research/client_connection_matrix.md`).
+
+### Result - isolation
+
+2 Chrome profiles x 20 genuinely-overlapping parallel `executeTool()` calls each (overlap confirmed via wall-clock timestamps, not assumed) x 10 repeats: 0/10 cross-contamination across every repeat. Two tabs in one profile: a re-login in tab 1 changes the cookie the whole profile shares, so tab 2's very next call reflects it immediately with no reload - expected shared-cookie behavior, not cross-tab leakage. Full data: `experiments/webmcp/results/step4_isolation.json`.
+
+### Result - invalid input
+
+The exact 17 ids from E2's `MALFORMED_IDS` (imported, not retyped). All 3 paths gave a clear error, never an uncaught crash, except one case where `httpx` itself refuses to build a URL containing a literal CRLF (a client-library safety check, not a server crash). The direct path returned `HTTP 200` for 3/17 ids - not server leniency, but because the raw id is interpolated straight into the URL path string, so `../` gets collapsed and `#`/`?` get stripped before the request is even sent; MCP and WebMCP don't show this, since `build_url()` rejects a literal `/` in the value. Full data: `experiments/webmcp/results/step4_invalid_input.csv` (the pre-fix run, from before `webmcp_tools.js` was changed to surface real tool errors instead of Chrome's generic one, is kept at `step4_invalid_input_BEFORE_structured_error_fix.csv` - not deleted).
+
+### Result - cost of adding a tool
+
+A real `git diff --stat` on a temporary git-tracked copy, using the exact same measurement method as **E1** (verified against E1's real commit `41680e7`): MCP needs 1 file / 5 lines added / 0 code files (`config/settings.json` alone) - the identical number E1 measured for the same kind of tool entry. WebMCP needs that same change plus 1 more line in `exposed_tools.json` (2 lines added, 1 line changed for a comma) - also 0 code files. Full data: `experiments/webmcp/results/step4_addtool_diff.json`.
+
+### Result - response time
+
+50 warmup + 500 measured calls x 3 repeats x 4 paths, random order, same subscriber article and key, connections already open, MCP measured without the extra `list_tools()` call. 6000 samples, 0 errors, no outliers dropped.
+
+| Path | Median | p95 |
+|---|---|---|
+| Direct Core API (reference) | 1.21 ms | 2.13 ms |
+| MCP (streamable-http) | 6.58 ms | 8.88 ms |
+| WebMCP (`executeTool()`) | 4.90 ms | 6.40 ms |
+| Diagnostic: raw `fetch` to `/api/tools/call`, bypassing `executeTool()` (not a channel) | 5.30 ms | 6.80 ms |
+
+Full data: `experiments/webmcp/results/step4_timing_raw.csv`. An earlier run of this same measurement had a cross-thread timing bias in the MCP figure (the clock started before the coroutine crossed to its event-loop thread); that run is kept, unmodified, at `step4_timing_raw_SUPERSEDED_thread_handoff_bug.csv` / `step4_timing_meta_SUPERSEDED_thread_handoff_bug.json` - see `step4_timing_NOTES.md` for why it was superseded rather than deleted.
+
+### Interpretation
+
+Do **not** read the table above as "the WebMCP protocol is faster than MCP." Direct and MCP were timed in Python (`time.perf_counter()`); WebMCP and the diagnostic fetch were timed in Chrome (`performance.now()`) - different language runtimes, not a controlled same-process comparison. The only same-runtime comparison here is WebMCP vs. its own diagnostic fetch (both in Chrome): that difference came out at or below the measured `performance.now()` resolution (~0.1 ms) - the correct reading is that `executeTool()`'s own added cost over a plain `fetch` is too small for this instrument to resolve, not that it is zero or negative (a layer cannot take negative time).
+
+Two confirmed technical findings surfaced along the way, unrelated to the channel-cost question itself but relevant to anyone calling WebMCP tools from a page: `executeTool()` wraps every tool-side error (validation, not-found, anything) into the same generic `OperationError: Tool execution failed`, regardless of cause - fixed in this project's own `webmcp_tools.js` to resolve with a structured `{error: ...}` instead, so the real reason is visible; and `executeTool()` always returns its result as a JSON-stringified string, even though the page's own `execute()` function resolves with a plain object.
+
+### Limitations
+
+- **No AI agent was used anywhere in this comparison** - it tests the channel (data transport, access control, isolation), not whether an agent picks the right tool or interprets a result correctly.
+- **Only one browser was tested**: the real installed Chrome 159, with WebMCP's experimental feature flag enabled. Nothing here says anything about any other browser.
+- **WebMCP is a draft specification behind an experimental flag**, not a stable standard - it may change or disappear before it stabilizes.
+- **MCP and WebMCP were timed from two different language runtimes** (Python vs. Chrome/JavaScript) - see Interpretation above; no claim is made that one protocol is faster than the other.
+- All data is invented (a mock Core API) and the whole setup runs on one machine over loopback - response times do not represent a real network.
+- Where `webmcp_site` reuses one function from `mcp_server` (`build_url` only, never `call_endpoint`), the identity result proves the channel moves data correctly, not that two fully independent implementations reached the same answer.
+- Of the 9 MCP clients wired up across this whole project, only 4 were verified end-to-end with both demo keys through the real installed app (see "Result - key exposure" above) - the key-storage description for the other 5 rests on reading their code/documentation, not a live run.
 
 ---
 
