@@ -24,9 +24,10 @@ Design, per the approved plan:
   process memory only; the browser gets only the session cookie
   (HttpOnly, SameSite=lax - not Secure, since this serves plain http://
   127.0.0.1, never https).
-- A fresh session id is issued on every login (any old one for that
-  browser is simply superseded - nothing links the two). Logout deletes
-  the session server-side, not just the cookie.
+- A fresh session id is issued on every login; login also deletes the
+  caller's previous session server-side (not just its cookie), so an old
+  cookie replayed after a new login grants nothing. Logout deletes the
+  session server-side too, not just the cookie.
 - Article text is rendered through Jinja2's default auto-escaping
   (templates/*.html have no |safe anywhere) - inserted as text, never as
   raw HTML.
@@ -142,9 +143,13 @@ async def article_detail(article_id: str, request: Request):
 
 
 @app.post("/login")
-async def login(tier: str = Form(...)):
+async def login(request: Request, tier: str = Form(...)):
     if tier not in TIER_KEYS:
         return RedirectResponse("/", status_code=303)
+
+    old_session_id = request.cookies.get(SESSION_COOKIE_NAME)
+    if old_session_id is not None:
+        SESSIONS.pop(old_session_id, None)  # a new login retires the old session, not just its cookie
 
     session_id = secrets.token_urlsafe(32)  # fresh id every login, never reused
     SESSIONS[session_id] = {"tier": tier, "api_key": TIER_KEYS[tier]}

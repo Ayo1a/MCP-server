@@ -174,6 +174,25 @@ def test_login_issues_a_fresh_session_id_every_time(live_servers):
         assert first_session_id != second_session_id
 
 
+def test_login_removes_the_previous_session_not_just_its_cookie(live_servers):
+    """A second login in the same browser (e.g. subscriber -> free) must
+    retire the first session server-side. Otherwise the old subscriber
+    cookie, replayed directly, still grants subscriber access even
+    though the browser has since logged in as free."""
+    with httpx.Client(base_url=BASE_URL) as client:
+        client.post("/login", data={"tier": "subscriber"}, follow_redirects=True)
+        old_session_id = client.cookies.get("webmcp_session")
+        assert old_session_id
+
+        client.post("/login", data={"tier": "free"}, follow_redirects=True)
+        new_session_id = client.cookies.get("webmcp_session")
+        assert new_session_id != old_session_id
+
+    with httpx.Client(base_url=BASE_URL, cookies={"webmcp_session": old_session_id}) as replay_client:
+        resp = replay_client.get(f"/articles/{SUBSCRIBER_ARTICLE_ID}")
+        assert "LEAK-MARKER" not in resp.text
+
+
 def test_session_cookie_is_httponly_and_samesite(live_servers):
     with httpx.Client(base_url=BASE_URL) as client:
         login = client.post("/login", data={"tier": "free"}, follow_redirects=False)
@@ -206,3 +225,32 @@ def test_article_text_rendered_as_escaped_text_not_raw_html(live_servers):
         assert "|safe" not in template_file.read_text(encoding="utf-8"), (
             f"{template_file.name} uses the |safe filter - article text must stay auto-escaped"
         )
+
+
+def test_article_detail_escapes_a_literal_script_tag():
+    """Renders article_detail.html directly (via the same Jinja2 loader
+    the app uses) with a crafted article whose fields contain a literal
+    <script> tag, and checks the tag is escaped in the output. Does not
+    touch core_api_mock's data - this is a template-level check, not an
+    end-to-end one, precisely so no article content needs to change."""
+    import jinja2
+
+    templates_dir = PROJECT_ROOT / "src" / "webmcp_site" / "templates"
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(templates_dir)), autoescape=True)
+    template = env.get_template("article_detail.html")
+
+    payload = "<script>alert('xss')</script>"
+    malicious_article = {
+        "title": payload,
+        "section": "test",
+        "date": "2026-01-01",
+        "summary": payload,
+        "body": payload,
+        "access": "full",
+        "caller_tier": "subscriber",
+        "key_status": "valid",
+    }
+    html = template.render(article=malicious_article, session=None)
+
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
