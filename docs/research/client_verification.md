@@ -1,5 +1,7 @@
 # Client Verification Record
 
+> **Note (added 2026-12-30): this is an earlier snapshot**, produced before the isolated-workspace fix (`docs/research/findings.md` #8) and the later manual-testing rounds (`docs/research/findings.md` #9). For the current, authoritative per-client status, see **[`client_connection_matrix.md`](client_connection_matrix.md)**; for the real manual-run transcripts and screenshots behind it, see **[`manual_runs/`](manual_runs/)**. This file's own content is kept as-is below, unchanged, for history.
+
 Honest, evidence-based record of how far each of the 9 AI client integrations has actually been tested, for the M.Sc. final report. Produced 2026-12-29.
 
 **No source code was changed, nothing was deleted, and nothing was committed or pushed while producing this record.** `git status --short` was empty before and after.
